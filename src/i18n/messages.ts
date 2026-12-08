@@ -103,6 +103,11 @@ const zh = {
   'drawer.confirm.remove': '删除「{name}」？该习惯的所有打卡记录会一并删除。',
   'drawer.confirm.clear': '清空全部打卡记录？习惯本身会保留，此操作不可撤销。',
 
+  'drawer.tab.appearance': '外观',
+  'drawer.tab.habits': '习惯',
+  'drawer.tab.general': '通用',
+  'drawer.tab.data': '数据',
+
   'app.full.enter': '整页日历',
   'app.full.exit': '退出整页日历',
   'app.settings': '偏好设置',
@@ -227,6 +232,11 @@ const en: Record<MessageKey, string> = {
   'drawer.confirm.remove': 'Delete “{name}”? All of its check-ins will be removed.',
   'drawer.confirm.clear': 'Clear every check-in? Habits stay, this cannot be undone.',
 
+  'drawer.tab.appearance': 'Appearance',
+  'drawer.tab.habits': 'Habits',
+  'drawer.tab.general': 'General',
+  'drawer.tab.data': 'Data',
+
   'app.full.enter': 'Full-page calendar',
   'app.full.exit': 'Exit full-page calendar',
   'app.settings': 'Preferences',
@@ -348,6 +358,11 @@ const es: Record<MessageKey, string> = {
   'drawer.msg.tooMany': 'Hasta {n} hábitos',
   'drawer.confirm.remove': '¿Eliminar «{name}»? Se borrarán todos sus registros.',
   'drawer.confirm.clear': '¿Borrar todos los registros? Los hábitos se mantienen; no se puede deshacer.',
+
+  'drawer.tab.appearance': 'Apariencia',
+  'drawer.tab.habits': 'Hábitos',
+  'drawer.tab.general': 'General',
+  'drawer.tab.data': 'Datos',
 
   'app.full.enter': 'Calendario a pantalla completa',
   'app.full.exit': 'Salir del calendario',
@@ -471,6 +486,11 @@ const ptBR: Record<MessageKey, string> = {
   'drawer.confirm.remove': 'Excluir “{name}”? Todos os registros serão removidos.',
   'drawer.confirm.clear': 'Limpar todos os registros? Os hábitos continuam; não dá para desfazer.',
 
+  'drawer.tab.appearance': 'Aparência',
+  'drawer.tab.habits': 'Hábitos',
+  'drawer.tab.general': 'Geral',
+  'drawer.tab.data': 'Dados',
+
   'app.full.enter': 'Calendário em tela cheia',
   'app.full.exit': 'Sair do calendário',
   'app.settings': 'Preferências',
@@ -592,6 +612,11 @@ const de: Record<MessageKey, string> = {
   'drawer.msg.tooMany': 'Bis zu {n} Habits',
   'drawer.confirm.remove': '„{name}“ löschen? Alle Einträge werden entfernt.',
   'drawer.confirm.clear': 'Alle Einträge löschen? Habits bleiben; nicht rückgängig zu machen.',
+
+  'drawer.tab.appearance': 'Darstellung',
+  'drawer.tab.habits': 'Habits',
+  'drawer.tab.general': 'Allgemein',
+  'drawer.tab.data': 'Daten',
 
   'app.full.enter': 'Ganzseitiger Kalender',
   'app.full.exit': 'Kalender verlassen',
@@ -715,6 +740,11 @@ const fr: Record<MessageKey, string> = {
   'drawer.confirm.remove': 'Supprimer « {name} » ? Tous ses enregistrements seront effacés.',
   'drawer.confirm.clear': 'Effacer tous les check-ins ? Les habitudes restent ; action irréversible.',
 
+  'drawer.tab.appearance': 'Apparence',
+  'drawer.tab.habits': 'Habitudes',
+  'drawer.tab.general': 'Général',
+  'drawer.tab.data': 'Données',
+
   'app.full.enter': 'Calendrier plein écran',
   'app.full.exit': 'Quitter le calendrier',
   'app.settings': 'Préférences',
@@ -836,6 +866,11 @@ const ja: Record<MessageKey, string> = {
   'drawer.msg.tooMany': '最大 {n} 個まで',
   'drawer.confirm.remove': '「{name}」を削除しますか？この習慣の記録もすべて削除されます。',
   'drawer.confirm.clear': 'すべての記録を消去しますか？習慣は残りますが、元に戻せません。',
+
+  'drawer.tab.appearance': '外観',
+  'drawer.tab.habits': '習慣',
+  'drawer.tab.general': '一般',
+  'drawer.tab.data': 'データ',
 
   'app.full.enter': '全画面カレンダー',
   'app.full.exit': 'カレンダーを終了',
@@ -959,6 +994,11 @@ const ru: Record<MessageKey, string> = {
   'drawer.confirm.remove': 'Удалить «{name}»? Все её отметки тоже удалятся.',
   'drawer.confirm.clear': 'Очистить все отметки? Привычки останутся, отменить нельзя.',
 
+  'drawer.tab.appearance': 'Вид',
+  'drawer.tab.habits': 'Привычки',
+  'drawer.tab.general': 'Общие',
+  'drawer.tab.data': 'Данные',
+
   'app.full.enter': 'Календарь на весь экран',
   'app.full.exit': 'Выйти из календаря',
   'app.settings': 'Настройки',
@@ -1081,6 +1121,11 @@ const ar: Record<MessageKey, string> = {
   'drawer.confirm.remove': 'حذف «{name}»؟ ستُحذف كل تسجيلاته أيضًا.',
   'drawer.confirm.clear': 'مسح كل التسجيلات؟ ستبقى العادات، ولا يمكن التراجع.',
 
+  'drawer.tab.appearance': 'المظهر',
+  'drawer.tab.habits': 'العادات',
+  'drawer.tab.general': 'عام',
+  'drawer.tab.data': 'البيانات',
+
   'app.full.enter': 'تقويم بملء الشاشة',
   'app.full.exit': 'الخروج من التقويم',
   'app.settings': 'الإعدادات',
@@ -1202,6 +1247,11 @@ const ko: Record<MessageKey, string> = {
   'drawer.msg.tooMany': '최대 {n}개',
   'drawer.confirm.remove': '“{name}”을(를) 삭제할까요? 이 습관의 모든 기록도 삭제됩니다.',
   'drawer.confirm.clear': '모든 기록을 지울까요? 습관은 남지만 되돌릴 수 없습니다.',
+
+  'drawer.tab.appearance': '모양',
+  'drawer.tab.habits': '습관',
+  'drawer.tab.general': '일반',
+  'drawer.tab.data': '데이터',
 
   'app.full.enter': '전체 화면 캘린더',
   'app.full.exit': '캘린더 나가기',

@@ -3,7 +3,7 @@ import type { Habit, HabitoState, Records, Settings } from '../types'
 import { addDays, toKey } from '../lib/date'
 import { applyBumps, BUMPS_KEY, type Bumps, emptyBumps, readBumps, writeBumps } from '../lib/bumps'
 import { DEFAULT_REMINDER, defaultHabitReminder, normalizeTime } from '../lib/reminder'
-import { loadState, saveState } from '../lib/storage'
+import { loadState, reviveArray, saveState } from '../lib/storage'
 
 export const MAX_HABITS = 8
 
@@ -149,7 +149,8 @@ function applySettings(next: Settings): void {
 function normalizeHabit(input: Habit): Habit {
   const fallback = defaultHabitReminder()
   const saved = input.reminder ?? fallback
-  const times = (Array.isArray(saved.times) ? saved.times : [])
+  // times 也走 reviveArray：旧版本可能被 chrome.storage 写成数字键对象
+  const times = reviveArray<string>(saved.times)
     .map(item => normalizeTime(String(item)))
     .filter((item): item is string => !!item)
 
@@ -167,9 +168,10 @@ function normalizeHabit(input: Habit): Habit {
 async function runInit(): Promise<void> {
   const saved = await loadState()
 
-  if (saved && Array.isArray(saved.habits) && saved.settings) {
+  // loadState() 已经做过结构校验与数组还原，这里只判空：有存档就绝不播种（否则会覆盖用户设置）
+  if (saved) {
     state.habits = saved.habits.map(normalizeHabit)
-    state.records = saved.records ?? {}
+    state.records = saved.records
     applySettings({
       ...DEFAULT_SETTINGS,
       ...saved.settings,
@@ -202,12 +204,35 @@ async function runInit(): Promise<void> {
 
 let saveTimer: ReturnType<typeof setTimeout> | null = null
 
+function writeNow(): void {
+  saveTimer = null
+  void saveState({ habits: state.habits, records: state.records, settings: state.settings })
+}
+
 export function scheduleSave(delay = 350): void {
   if (saveTimer) clearTimeout(saveTimer)
-  saveTimer = setTimeout(() => {
-    saveTimer = null
-    void saveState({ habits: state.habits, records: state.records, settings: state.settings })
-  }, delay)
+  saveTimer = setTimeout(writeNow, delay)
+}
+
+/**
+ * 关标签页 / 刷新时把还在防抖窗口里的改动立刻落盘。
+ * 不补这一步的话，「改完设置马上 Ctrl+R」会丢掉最后 350ms 内的写入。
+ */
+function flushSave(): void {
+  if (!saveTimer) return
+  clearTimeout(saveTimer)
+  writeNow()
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', flushSave)
+  window.addEventListener('beforeunload', flushSave)
+}
+
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') flushSave()
+  })
 }
 
 watch(state, () => scheduleSave(), { deep: true })

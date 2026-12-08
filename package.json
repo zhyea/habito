@@ -9,17 +9,17 @@
     "preview": "vite preview --port 5199 --strictPort",
     "typecheck": "vue-tsc --noEmit",
     "build": "vue-tsc --noEmit && vite build && vite build -c vite.background.config.ts",
-    "verify": "node scripts/verify-dist.mjs && node scripts/verify-reminder.mjs && node scripts/verify-background.mjs",
+    "verify": "node scripts/verify-dist.mjs && node scripts/verify-reminder.mjs && node scripts/verify-background.mjs && node scripts/verify-storage.mjs",
     "icons": "node scripts/gen-icons.mjs"
   },
   "dependencies": {
-    "vue": "^3.5.13"
+    "vue": "^3.5.47"
   },
   "devDependencies": {
     "@types/chrome": "^0.0.287",
     "@vitejs/plugin-vue": "^5.2.1",
     "typescript": "~5.7.2",
     "vite": "^6.0.7",
-    "vue-tsc": "^2.2.0"
+    "vue-tsc": "^3.4.1"
   }
 }

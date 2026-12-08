@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { isRtl, locale, t } from '../i18n'
 import { LOCALE_LABELS, SUPPORTED_LOCALES } from '../i18n/messages'
 import { BACKGROUND_PRESETS } from '../lib/backgrounds'
@@ -28,6 +28,38 @@ const localeOptions = computed<Array<{ value: LocalePreference; label: string }>
 
 /** auto 项后面补上实际生效的语言，让用户知道跟到了哪个语言 */
 const autoLocaleText = computed(() => `${t('drawer.lang.auto')} · ${LOCALE_LABELS[locale.value]}`)
+
+/* ---------------- 分类 tab ---------------- */
+
+type SettingsTab = 'appearance' | 'habits' | 'general' | 'data'
+
+/** 抽屉条目较多，按「外观 / 习惯 / 通用 / 数据」四组分开维护 */
+const tabs = computed<Array<{ id: SettingsTab; label: string }>>(() => [
+  { id: 'appearance', label: t('drawer.tab.appearance') },
+  { id: 'habits', label: t('drawer.tab.habits') },
+  { id: 'general', label: t('drawer.tab.general') },
+  { id: 'data', label: t('drawer.tab.data') },
+])
+
+const activeTab = ref<SettingsTab>('appearance')
+const tabList = ref<HTMLElement | null>(null)
+const bodyRef = ref<HTMLElement | null>(null)
+
+/** 切分类时回到顶部，否则会带着上一个 tab 的滚动位置 */
+watch(activeTab, () => {
+  if (bodyRef.value) bodyRef.value.scrollTop = 0
+})
+
+/** 左右方向键在分类间移动（RTL 语言下方向相反） */
+function onTabKey(event: KeyboardEvent, index: number): void {
+  const forward = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
+  if (!forward) return
+  event.preventDefault()
+  const step = isRtl.value ? -forward : forward
+  const next = (index + step + tabs.value.length) % tabs.value.length
+  activeTab.value = tabs.value[next].id
+  tabList.value?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus()
+}
 
 // 初始化时 applySettings() 就地合并，不会替换 background 的引用
 const bg = state.settings.background
@@ -214,357 +246,412 @@ function reminderPreview(habit: Habit): string {
           </button>
         </header>
 
-        <div class="body">
-          <section class="sec">
-            <div class="label">{{ t('drawer.mode') }}</div>
-            <div class="ui-seg">
-              <button
-                v-for="option in themeOptions"
-                :key="option.value"
-                :class="{ on: state.settings.theme === option.value }"
-                @click="state.settings.theme = option.value"
-              >
-                {{ option.label }}
-              </button>
-            </div>
+        <div ref="tabList" class="tabs" role="tablist" :aria-label="t('drawer.title')">
+          <button
+            v-for="(tab, index) in tabs"
+            :key="tab.id"
+            :id="`tab-${tab.id}`"
+            role="tab"
+            :aria-selected="activeTab === tab.id"
+            :aria-controls="`panel-${tab.id}`"
+            :tabindex="activeTab === tab.id ? 0 : -1"
+            :class="{ on: activeTab === tab.id }"
+            @click="activeTab = tab.id"
+            @keydown="onTabKey($event, index)"
+          >
+            {{ tab.label }}
+          </button>
+        </div>
 
-            <div class="label">{{ t('drawer.layout') }}</div>
-            <div class="ui-seg">
-              <button :class="{ on: !state.settings.fullCalendar }" @click="state.settings.fullCalendar = false">
-                {{ t('drawer.layout.compact') }}
-              </button>
-              <button :class="{ on: state.settings.fullCalendar }" @click="state.settings.fullCalendar = true">
-                {{ t('drawer.layout.full') }}
-              </button>
-            </div>
-          </section>
-
-          <section class="sec">
-            <div class="label">{{ t('drawer.background') }}</div>
-            <div class="ui-seg">
-              <button :class="{ on: bg.kind === 'preset' }" @click="bg.kind = 'preset'">
-                {{ t('drawer.bg.preset') }}
-              </button>
-              <button :class="{ on: bg.kind === 'image' }" @click="bg.kind = 'image'">
-                {{ t('drawer.bg.image') }}
-              </button>
-              <button :class="{ on: bg.kind === 'color' }" @click="bg.kind = 'color'">
-                {{ t('drawer.bg.color') }}
-              </button>
-            </div>
-
-            <div v-if="bg.kind === 'preset'" class="presets">
-              <button
-                v-for="preset in BACKGROUND_PRESETS"
-                :key="preset.id"
-                class="preset"
-                :class="{ on: bg.presetId === preset.id }"
-                :style="{ background: preset.css }"
-                :title="preset.name"
-                @click="bg.presetId = preset.id"
-              >
-                <span>{{ preset.name }}</span>
-              </button>
-            </div>
-
-            <div v-else-if="bg.kind === 'image'" class="stack">
-              <div class="row">
-                <input
-                  v-model="bg.imageUrl"
-                  class="ui-input grow"
-                  :placeholder="t('drawer.bg.urlPlaceholder')"
-                  spellcheck="false"
-                />
-                <button class="ui-btn" @click="fileInput?.click()">{{ t('drawer.bg.upload') }}</button>
-                <input ref="fileInput" class="file" type="file" accept="image/*" @change="onBgFile" />
-              </div>
-              <p class="hint">{{ t('drawer.bg.imageHint') }}</p>
-            </div>
-
-            <div v-else class="row">
-              <input v-model="bg.color" class="ui-color" type="color" :aria-label="t('drawer.bg.colorAria')" />
-              <input v-model="bg.color" class="ui-input grow mono" :aria-label="t('drawer.bg.hexAria')" />
-            </div>
-
-            <div class="field">
-              <div class="field-head">
-                <span>{{ t('drawer.bg.blur') }}</span>
-                <b>{{ bg.blur }} px</b>
-              </div>
-              <input
-                v-model.number="bg.blur"
-                class="ui-range"
-                type="range"
-                min="0"
-                max="30"
-                step="1"
-                :style="rangeStyle(bg.blur, 0, 30)"
-              />
-            </div>
-
-            <div class="field">
-              <div class="field-head">
-                <span>{{ t('drawer.bg.dim') }}</span>
-                <b>{{ Math.round(bg.dim * 100) }}%</b>
-              </div>
-              <input
-                class="ui-range"
-                type="range"
-                min="0"
-                max="80"
-                step="1"
-                :value="Math.round(bg.dim * 100)"
-                :style="rangeStyle(bg.dim * 100, 0, 80)"
-                @input="onBgDim"
-              />
-            </div>
-            <p v-if="resolvedTheme === 'dark'" class="hint">{{ t('drawer.bg.dimHint') }}</p>
-          </section>
-
-          <section class="sec">
-            <div class="label">{{ t('drawer.card') }}</div>
-            <div class="field">
-              <div class="field-head">
-                <span>{{ t('drawer.card.opacity') }}</span>
-                <b>{{ Math.round(state.settings.surfaceOpacity * 100) }}%</b>
-              </div>
-              <input
-                class="ui-range"
-                type="range"
-                min="25"
-                max="100"
-                step="1"
-                :value="Math.round(state.settings.surfaceOpacity * 100)"
-                :style="rangeStyle(state.settings.surfaceOpacity * 100, 25, 100)"
-                @input="onSurfaceOpacity"
-              />
-            </div>
-            <div class="field">
-              <div class="field-head">
-                <span>{{ t('drawer.card.blur') }}</span>
-                <b>{{ state.settings.surfaceBlur }} px</b>
-              </div>
-              <input
-                class="ui-range"
-                type="range"
-                min="0"
-                max="32"
-                step="1"
-                :value="state.settings.surfaceBlur"
-                :style="rangeStyle(state.settings.surfaceBlur, 0, 32)"
-                @input="onSurfaceBlur"
-              />
-            </div>
-          </section>
-
-          <section class="sec">
-            <div class="label">{{ t('drawer.page') }}</div>
-            <div class="switch-row">
-              <span>{{ t('drawer.page.clock') }}</span>
-              <button
-                class="ui-switch"
-                role="switch"
-                :class="{ on: state.settings.showClock }"
-                :aria-checked="state.settings.showClock"
-                @click="state.settings.showClock = !state.settings.showClock"
-              />
-            </div>
-            <div class="switch-row">
-              <span>{{ t('drawer.page.weekStart') }}</span>
-              <button
-                class="ui-switch"
-                role="switch"
-                :class="{ on: state.settings.weekStart === 1 }"
-                :aria-checked="state.settings.weekStart === 1"
-                @click="state.settings.weekStart = state.settings.weekStart === 1 ? 0 : 1"
-              />
-            </div>
-          </section>
-
-          <section class="sec">
-            <div class="label">{{ t('drawer.search') }}</div>
-            <select v-model="state.settings.searchEngine" class="ui-input block">
-              <option v-for="engine in SEARCH_ENGINES" :key="engine.id" :value="engine.id">{{ engine.name }}</option>
-            </select>
-
-            <div class="label">{{ t('drawer.language') }}</div>
-            <select v-model="state.settings.locale" class="ui-input block" :aria-label="t('drawer.language')">
-              <option v-for="option in localeOptions" :key="option.value" :value="option.value">
-                {{ option.value === 'auto' ? autoLocaleText : option.label }}
-              </option>
-            </select>
-          </section>
-
-          <section class="sec">
-            <div class="label">
-              {{ t('drawer.habits') }}
-              <span class="badge">{{ state.habits.length }}/{{ MAX_HABITS }}</span>
-            </div>
-
-            <div class="habits">
-              <div v-for="habit in state.habits" :key="habit.id" class="habit">
-                <label class="swatch" :style="{ background: habit.color }" :title="habit.color">
-                  <input v-model="habit.color" type="color" />
-                </label>
-                <input v-model="habit.name" class="ui-input grow" maxlength="12" :aria-label="t('drawer.habits')" />
-                <div class="goal">
-                  <input
-                    v-model.number="habit.goal"
-                    class="ui-input small"
-                    type="number"
-                    min="1"
-                    max="20"
-                    :aria-label="t('drawer.habits.unit')"
-                    @change="normalizeGoal(habit)"
-                  />
-                  <span>{{ t('drawer.habits.unit') }}</span>
-                </div>
-                <button class="ui-icon" :aria-label="t('drawer.habits.delete')" @click="confirmRemove(habit)">
-                  <svg viewBox="0 0 24 24" fill="none">
-                    <path
-                      d="M5 7h14M10 7V5h4v2M8 7l1 12h6l1-12"
-                      stroke="currentColor"
-                      stroke-width="1.6"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    />
-                  </svg>
+        <div ref="bodyRef" class="body">
+          <div
+            v-if="activeTab === 'appearance'"
+            id="panel-appearance"
+            class="panel"
+            role="tabpanel"
+            aria-labelledby="tab-appearance"
+          >
+            <section class="sec">
+              <div class="label">{{ t('drawer.mode') }}</div>
+              <div class="ui-seg">
+                <button
+                  v-for="option in themeOptions"
+                  :key="option.value"
+                  :class="{ on: state.settings.theme === option.value }"
+                  @click="state.settings.theme = option.value"
+                >
+                  {{ option.label }}
                 </button>
               </div>
-            </div>
 
-            <div class="add">
-              <input
-                v-model="draft.name"
-                class="ui-input grow"
-                :placeholder="t('drawer.habits.placeholder')"
-                maxlength="12"
-                @keyup.enter="submitHabit"
-              />
-              <input v-model.number="draft.goal" class="ui-input small" type="number" min="1" max="20" />
-              <button
-                class="ui-btn primary"
-                :disabled="!draft.name.trim() || state.habits.length >= MAX_HABITS"
-                @click="submitHabit"
-              >
-                {{ t('common.add') }}
-              </button>
-            </div>
+              <div class="label">{{ t('drawer.layout') }}</div>
+              <div class="ui-seg">
+                <button :class="{ on: !state.settings.fullCalendar }" @click="state.settings.fullCalendar = false">
+                  {{ t('drawer.layout.compact') }}
+                </button>
+                <button :class="{ on: state.settings.fullCalendar }" @click="state.settings.fullCalendar = true">
+                  {{ t('drawer.layout.full') }}
+                </button>
+              </div>
+            </section>
 
-            <div class="palette">
-              <button
-                v-for="color in HABIT_COLORS"
-                :key="color"
-                class="swatch-btn"
-                :class="{ on: draft.color === color }"
-                :style="{ background: color }"
-                :aria-label="t('drawer.habits.colorAria', { color })"
-                @click="draft.color = color"
-              />
-              <label class="swatch-btn custom" :title="t('drawer.habits.colorAria', { color: draft.color })">
-                <input v-model="draft.color" type="color" />
-              </label>
-            </div>
-            <p class="hint">{{ t('drawer.habits.colorHint') }}</p>
-          </section>
+            <section class="sec">
+              <div class="label">{{ t('drawer.background') }}</div>
+              <div class="ui-seg">
+                <button :class="{ on: bg.kind === 'preset' }" @click="bg.kind = 'preset'">
+                  {{ t('drawer.bg.preset') }}
+                </button>
+                <button :class="{ on: bg.kind === 'image' }" @click="bg.kind = 'image'">
+                  {{ t('drawer.bg.image') }}
+                </button>
+                <button :class="{ on: bg.kind === 'color' }" @click="bg.kind = 'color'">
+                  {{ t('drawer.bg.color') }}
+                </button>
+              </div>
 
-          <section class="sec">
-            <div class="label">{{ t('drawer.reminder') }}</div>
+              <div v-if="bg.kind === 'preset'" class="presets">
+                <button
+                  v-for="preset in BACKGROUND_PRESETS"
+                  :key="preset.id"
+                  class="preset"
+                  :class="{ on: bg.presetId === preset.id }"
+                  :style="{ background: preset.css }"
+                  :title="preset.name"
+                  @click="bg.presetId = preset.id"
+                >
+                  <span>{{ preset.name }}</span>
+                </button>
+              </div>
 
-            <div class="switch-row">
-              <span>{{ t('drawer.reminder.enable') }}</span>
-              <button
-                class="ui-switch"
-                role="switch"
-                :class="{ on: state.settings.reminder.enabled }"
-                :aria-checked="state.settings.reminder.enabled"
-                @click="state.settings.reminder.enabled = !state.settings.reminder.enabled"
-              />
-            </div>
+              <div v-else-if="bg.kind === 'image'" class="stack">
+                <div class="row">
+                  <input
+                    v-model="bg.imageUrl"
+                    class="ui-input grow"
+                    :placeholder="t('drawer.bg.urlPlaceholder')"
+                    spellcheck="false"
+                  />
+                  <button class="ui-btn" @click="fileInput?.click()">{{ t('drawer.bg.upload') }}</button>
+                  <input ref="fileInput" class="file" type="file" accept="image/*" @change="onBgFile" />
+                </div>
+                <p class="hint">{{ t('drawer.bg.imageHint') }}</p>
+              </div>
 
-            <template v-if="state.settings.reminder.enabled">
+              <div v-else class="row">
+                <input v-model="bg.color" class="ui-color" type="color" :aria-label="t('drawer.bg.colorAria')" />
+                <input v-model="bg.color" class="ui-input grow mono" :aria-label="t('drawer.bg.hexAria')" />
+              </div>
+
               <div class="field">
                 <div class="field-head">
-                  <span>{{ t('drawer.reminder.window') }}</span>
+                  <span>{{ t('drawer.bg.blur') }}</span>
+                  <b>{{ bg.blur }} px</b>
                 </div>
-                <div class="row">
-                  <input v-model="state.settings.reminder.windowStart" class="ui-input rem-time" type="time" step="60" />
-                  <span class="dash">—</span>
-                  <input v-model="state.settings.reminder.windowEnd" class="ui-input rem-time" type="time" step="60" />
-                </div>
-                <p class="hint">{{ t('drawer.reminder.windowHint') }}</p>
+                <input
+                  v-model.number="bg.blur"
+                  class="ui-range"
+                  type="range"
+                  min="0"
+                  max="30"
+                  step="1"
+                  :style="rangeStyle(bg.blur, 0, 30)"
+                />
               </div>
 
-              <p v-if="!reminderSupported" class="hint warn">{{ t('drawer.reminder.unsupported') }}</p>
+              <div class="field">
+                <div class="field-head">
+                  <span>{{ t('drawer.bg.dim') }}</span>
+                  <b>{{ Math.round(bg.dim * 100) }}%</b>
+                </div>
+                <input
+                  class="ui-range"
+                  type="range"
+                  min="0"
+                  max="80"
+                  step="1"
+                  :value="Math.round(bg.dim * 100)"
+                  :style="rangeStyle(bg.dim * 100, 0, 80)"
+                  @input="onBgDim"
+                />
+              </div>
+              <p v-if="resolvedTheme === 'dark'" class="hint">{{ t('drawer.bg.dimHint') }}</p>
+            </section>
 
-              <div class="label spaced">{{ t('drawer.reminder.perHabit') }}</div>
+            <section class="sec">
+              <div class="label">{{ t('drawer.card') }}</div>
+              <div class="field">
+                <div class="field-head">
+                  <span>{{ t('drawer.card.opacity') }}</span>
+                  <b>{{ Math.round(state.settings.surfaceOpacity * 100) }}%</b>
+                </div>
+                <input
+                  class="ui-range"
+                  type="range"
+                  min="25"
+                  max="100"
+                  step="1"
+                  :value="Math.round(state.settings.surfaceOpacity * 100)"
+                  :style="rangeStyle(state.settings.surfaceOpacity * 100, 25, 100)"
+                  @input="onSurfaceOpacity"
+                />
+              </div>
+              <div class="field">
+                <div class="field-head">
+                  <span>{{ t('drawer.card.blur') }}</span>
+                  <b>{{ state.settings.surfaceBlur }} px</b>
+                </div>
+                <input
+                  class="ui-range"
+                  type="range"
+                  min="0"
+                  max="32"
+                  step="1"
+                  :value="state.settings.surfaceBlur"
+                  :style="rangeStyle(state.settings.surfaceBlur, 0, 32)"
+                  @input="onSurfaceBlur"
+                />
+              </div>
+            </section>
 
-              <div class="rem-habits">
-                <div v-for="habit in state.habits" :key="habit.id" class="rem-habit">
-                  <div class="rem-head">
-                    <i class="rem-dot" :style="{ background: habit.color }" />
-                    <span class="rem-name">{{ habit.name }}</span>
-                    <button
-                      class="ui-switch"
-                      role="switch"
-                      :class="{ on: habit.reminder.enabled }"
-                      :aria-checked="habit.reminder.enabled"
-                      :aria-label="t('drawer.reminder.enable')"
-                      @click="habit.reminder.enabled = !habit.reminder.enabled"
+            <section class="sec">
+              <div class="label">{{ t('drawer.page') }}</div>
+              <div class="switch-row">
+                <span>{{ t('drawer.page.clock') }}</span>
+                <button
+                  class="ui-switch"
+                  role="switch"
+                  :class="{ on: state.settings.showClock }"
+                  :aria-checked="state.settings.showClock"
+                  @click="state.settings.showClock = !state.settings.showClock"
+                />
+              </div>
+              <div class="switch-row">
+                <span>{{ t('drawer.page.weekStart') }}</span>
+                <button
+                  class="ui-switch"
+                  role="switch"
+                  :class="{ on: state.settings.weekStart === 1 }"
+                  :aria-checked="state.settings.weekStart === 1"
+                  @click="state.settings.weekStart = state.settings.weekStart === 1 ? 0 : 1"
+                />
+              </div>
+            </section>
+          </div>
+
+          <div
+            v-else-if="activeTab === 'habits'"
+            id="panel-habits"
+            class="panel"
+            role="tabpanel"
+            aria-labelledby="tab-habits"
+          >
+            <section class="sec">
+              <div class="label">
+                {{ t('drawer.habits') }}
+                <span class="badge">{{ state.habits.length }}/{{ MAX_HABITS }}</span>
+              </div>
+
+              <div class="habits">
+                <div v-for="habit in state.habits" :key="habit.id" class="habit">
+                  <label class="swatch" :style="{ background: habit.color }" :title="habit.color">
+                    <input v-model="habit.color" type="color" />
+                  </label>
+                  <input v-model="habit.name" class="ui-input grow" maxlength="12" :aria-label="t('drawer.habits')" />
+                  <div class="goal">
+                    <input
+                      v-model.number="habit.goal"
+                      class="ui-input small"
+                      type="number"
+                      min="1"
+                      max="20"
+                      :aria-label="t('drawer.habits.unit')"
+                      @change="normalizeGoal(habit)"
                     />
+                    <span>{{ t('drawer.habits.unit') }}</span>
                   </div>
-
-                  <template v-if="habit.reminder.enabled">
-                    <div class="rem-times">
-                      <span v-for="time in habit.reminder.times" :key="time" class="rem-chip">
-                        {{ time }}
-                        <button class="rem-x" :aria-label="t('drawer.reminder.removeTime', { time })" @click="removeReminderTime(habit, time)">
-                          ×
-                        </button>
-                      </span>
-                      <input
-                        class="rem-add"
-                        type="time"
-                        step="60"
-                        :aria-label="t('drawer.reminder.addTime')"
-                        @change="addReminderTime(habit, $event)"
+                  <button class="ui-icon" :aria-label="t('drawer.habits.delete')" @click="confirmRemove(habit)">
+                    <svg viewBox="0 0 24 24" fill="none">
+                      <path
+                        d="M5 7h14M10 7V5h4v2M8 7l1 12h6l1-12"
+                        stroke="currentColor"
+                        stroke-width="1.6"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
                       />
-                    </div>
-
-                    <div class="rem-lead">
-                      <span>{{ t('drawer.reminder.lead') }}</span>
-                      <input
-                        v-model.number="habit.reminder.leadMinutes"
-                        class="ui-input rem-lead-input"
-                        type="number"
-                        min="0"
-                        max="120"
-                        :aria-label="t('drawer.reminder.lead')"
-                        @change="clampLead(habit)"
-                      />
-                      <span>{{ t('drawer.reminder.minutes') }}</span>
-                      <span v-if="reminderPreview(habit)" class="rem-preview">→ {{ reminderPreview(habit) }}</span>
-                    </div>
-
-                    <p v-if="!habit.reminder.times.length" class="hint">{{ t('drawer.reminder.noTimes') }}</p>
-                  </template>
+                    </svg>
+                  </button>
                 </div>
               </div>
-            </template>
-          </section>
 
-          <section class="sec">
-            <div class="label">{{ t('drawer.data') }}</div>
-            <div class="row wrap">
-              <button class="ui-btn" @click="exportData">{{ t('drawer.data.export') }}</button>
-              <button class="ui-btn" @click="importInput?.click()">{{ t('drawer.data.import') }}</button>
-              <input ref="importInput" class="file" type="file" accept="application/json" @change="onImportFile" />
-              <button class="ui-btn danger" @click="clearRecords">{{ t('drawer.data.clear') }}</button>
-            </div>
-            <p v-if="state.settings.demo" class="hint">{{ t('drawer.data.demoHint') }}</p>
-            <p v-else class="hint">{{ t('drawer.data.storageHint') }}</p>
-          </section>
+              <div class="add">
+                <input
+                  v-model="draft.name"
+                  class="ui-input grow"
+                  :placeholder="t('drawer.habits.placeholder')"
+                  maxlength="12"
+                  @keyup.enter="submitHabit"
+                />
+                <input v-model.number="draft.goal" class="ui-input small" type="number" min="1" max="20" />
+                <button
+                  class="ui-btn primary"
+                  :disabled="!draft.name.trim() || state.habits.length >= MAX_HABITS"
+                  @click="submitHabit"
+                >
+                  {{ t('common.add') }}
+                </button>
+              </div>
 
+              <div class="palette">
+                <button
+                  v-for="color in HABIT_COLORS"
+                  :key="color"
+                  class="swatch-btn"
+                  :class="{ on: draft.color === color }"
+                  :style="{ background: color }"
+                  :aria-label="t('drawer.habits.colorAria', { color })"
+                  @click="draft.color = color"
+                />
+                <label class="swatch-btn custom" :title="t('drawer.habits.colorAria', { color: draft.color })">
+                  <input v-model="draft.color" type="color" />
+                </label>
+              </div>
+              <p class="hint">{{ t('drawer.habits.colorHint') }}</p>
+            </section>
+
+            <section class="sec">
+              <div class="label">{{ t('drawer.reminder') }}</div>
+
+              <div class="switch-row">
+                <span>{{ t('drawer.reminder.enable') }}</span>
+                <button
+                  class="ui-switch"
+                  role="switch"
+                  :class="{ on: state.settings.reminder.enabled }"
+                  :aria-checked="state.settings.reminder.enabled"
+                  @click="state.settings.reminder.enabled = !state.settings.reminder.enabled"
+                />
+              </div>
+
+              <template v-if="state.settings.reminder.enabled">
+                <div class="field">
+                  <div class="field-head">
+                    <span>{{ t('drawer.reminder.window') }}</span>
+                  </div>
+                  <div class="row">
+                    <input v-model="state.settings.reminder.windowStart" class="ui-input rem-time" type="time" step="60" />
+                    <span class="dash">—</span>
+                    <input v-model="state.settings.reminder.windowEnd" class="ui-input rem-time" type="time" step="60" />
+                  </div>
+                  <p class="hint">{{ t('drawer.reminder.windowHint') }}</p>
+                </div>
+
+                <p v-if="!reminderSupported" class="hint warn">{{ t('drawer.reminder.unsupported') }}</p>
+
+                <div class="label spaced">{{ t('drawer.reminder.perHabit') }}</div>
+
+                <div class="rem-habits">
+                  <div v-for="habit in state.habits" :key="habit.id" class="rem-habit">
+                    <div class="rem-head">
+                      <i class="rem-dot" :style="{ background: habit.color }" />
+                      <span class="rem-name">{{ habit.name }}</span>
+                      <button
+                        class="ui-switch"
+                        role="switch"
+                        :class="{ on: habit.reminder.enabled }"
+                        :aria-checked="habit.reminder.enabled"
+                        :aria-label="t('drawer.reminder.enable')"
+                        @click="habit.reminder.enabled = !habit.reminder.enabled"
+                      />
+                    </div>
+
+                    <template v-if="habit.reminder.enabled">
+                      <div class="rem-times">
+                        <span v-for="time in habit.reminder.times" :key="time" class="rem-chip">
+                          {{ time }}
+                          <button
+                            class="rem-x"
+                            :aria-label="t('drawer.reminder.removeTime', { time })"
+                            @click="removeReminderTime(habit, time)"
+                          >
+                            ×
+                          </button>
+                        </span>
+                        <input
+                          class="rem-add"
+                          type="time"
+                          step="60"
+                          :aria-label="t('drawer.reminder.addTime')"
+                          @change="addReminderTime(habit, $event)"
+                        />
+                      </div>
+
+                      <div class="rem-lead">
+                        <span>{{ t('drawer.reminder.lead') }}</span>
+                        <input
+                          v-model.number="habit.reminder.leadMinutes"
+                          class="ui-input rem-lead-input"
+                          type="number"
+                          min="0"
+                          max="120"
+                          :aria-label="t('drawer.reminder.lead')"
+                          @change="clampLead(habit)"
+                        />
+                        <span>{{ t('drawer.reminder.minutes') }}</span>
+                        <span v-if="reminderPreview(habit)" class="rem-preview">→ {{ reminderPreview(habit) }}</span>
+                      </div>
+
+                      <p v-if="!habit.reminder.times.length" class="hint">{{ t('drawer.reminder.noTimes') }}</p>
+                    </template>
+                  </div>
+                </div>
+              </template>
+            </section>
+          </div>
+
+          <div
+            v-else-if="activeTab === 'general'"
+            id="panel-general"
+            class="panel"
+            role="tabpanel"
+            aria-labelledby="tab-general"
+          >
+            <section class="sec">
+              <div class="label">{{ t('drawer.search') }}</div>
+              <select v-model="state.settings.searchEngine" class="ui-input block">
+                <option v-for="engine in SEARCH_ENGINES" :key="engine.id" :value="engine.id">{{ engine.name }}</option>
+              </select>
+
+              <div class="label">{{ t('drawer.language') }}</div>
+              <select v-model="state.settings.locale" class="ui-input block" :aria-label="t('drawer.language')">
+                <option v-for="option in localeOptions" :key="option.value" :value="option.value">
+                  {{ option.value === 'auto' ? autoLocaleText : option.label }}
+                </option>
+              </select>
+            </section>
+          </div>
+
+          <div
+            v-else
+            id="panel-data"
+            class="panel"
+            role="tabpanel"
+            aria-labelledby="tab-data"
+          >
+            <section class="sec">
+              <div class="label">{{ t('drawer.data') }}</div>
+              <div class="row wrap">
+                <button class="ui-btn" @click="exportData">{{ t('drawer.data.export') }}</button>
+                <button class="ui-btn" @click="importInput?.click()">{{ t('drawer.data.import') }}</button>
+                <input ref="importInput" class="file" type="file" accept="application/json" @change="onImportFile" />
+                <button class="ui-btn danger" @click="clearRecords">{{ t('drawer.data.clear') }}</button>
+              </div>
+              <p v-if="state.settings.demo" class="hint">{{ t('drawer.data.demoHint') }}</p>
+              <p v-else class="hint">{{ t('drawer.data.storageHint') }}</p>
+            </section>
+          </div>
+        </div>
+
+        <div class="footbar">
           <p v-if="message" class="message">{{ message }}</p>
 
           <footer class="foot">
@@ -596,7 +683,7 @@ function reminderPreview(habit: Habit): string {
   --slide-from: 100%;
   display: flex;
   flex-direction: column;
-  width: min(404px, 100vw);
+  width: min(606px, 100vw);
   background: var(--surface-raised);
   border-inline-start: 1px solid var(--border);
   box-shadow: -24px 0 60px -30px rgba(10, 10, 20, 0.55);
@@ -614,8 +701,67 @@ html[dir='rtl'] .drawer {
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  padding: 20px 18px 14px 22px;
+  padding: 20px 18px 8px 22px;
+}
+
+/* ---------- 分类 tab ---------- */
+
+.tabs {
+  display: flex;
+  flex: none;
+  gap: 22px;
+  padding: 0 22px;
   border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.tabs > button {
+  position: relative;
+  flex: none;
+  height: 38px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-dim);
+  transition: color 0.16s ease;
+}
+
+.tabs > button:hover {
+  color: var(--text-soft);
+}
+
+.tabs > button.on {
+  color: var(--text);
+}
+
+/* 键盘聚焦时才出现，鼠标点击不留框 */
+.tabs > button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+
+/* 选中项下划线；用 inset-inline 铺满按钮，RTL 下自动跟随 */
+.tabs > button::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--accent);
+  opacity: 0;
+  transform: scaleX(0.5);
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+.tabs > button.on::after {
+  opacity: 1;
+  transform: none;
 }
 
 h2 {
@@ -631,8 +777,9 @@ h2 {
 
 .body {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
-  padding: 6px 22px 26px;
+  padding: 6px 22px 18px;
   scrollbar-width: thin;
 }
 
@@ -1025,8 +1172,15 @@ h2 {
   color: var(--text-soft);
 }
 
+/* 提示与版本信息固定在抽屉底部，不随 tab 内容滚动 */
+.footbar {
+  flex: none;
+  padding: 10px 22px 14px;
+  border-top: 1px solid var(--border);
+}
+
 .message {
-  margin: 12px 0 0;
+  margin: 0 0 10px;
   padding: 9px 12px;
   border-radius: 10px;
   background: var(--accent-soft);
@@ -1038,9 +1192,6 @@ h2 {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-top: 18px;
-  padding-top: 14px;
-  border-top: 1px solid var(--border);
   font-size: 11px;
   color: var(--text-dim);
 }
