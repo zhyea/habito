@@ -1,0 +1,25 @@
+{
+  "name": "habito",
+  "private": true,
+  "version": "1.1.0",
+  "type": "module",
+  "description": "Habito - 把新标签页变成习惯养成的热力图",
+  "scripts": {
+    "dev": "vite",
+    "preview": "vite preview --port 5199 --strictPort",
+    "typecheck": "vue-tsc --noEmit",
+    "build": "vue-tsc --noEmit && vite build && vite build -c vite.background.config.ts",
+    "verify": "node scripts/verify-dist.mjs && node scripts/verify-reminder.mjs && node scripts/verify-background.mjs",
+    "icons": "node scripts/gen-icons.mjs"
+  },
+  "dependencies": {
+    "vue": "^3.5.13"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.0.287",
+    "@vitejs/plugin-vue": "^5.2.1",
+    "typescript": "~5.7.2",
+    "vite": "^6.0.7",
+    "vue-tsc": "^2.2.0"
+  }
+}

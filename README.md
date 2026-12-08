@@ -1,2 +1,150 @@
-# Habito
-Habito
+# Habito · 习惯新标签页
+
+把 Chrome 新标签页变成一张习惯热力图：搜索、打卡、可视化一步到位。
+TypeScript + Vue 3 + Vite，Manifest V3，无后端、无网络请求，数据只存在本机。
+
+![紧凑热力图](docs/preview-compact.png)
+
+## 能力
+
+| 能力 | 说明 |
+| --- | --- |
+| 独占新标签页 | `chrome_url_overrides.newtab` 接管 `Ctrl/Cmd + T` |
+| 右侧配置抽屉 | 模式、布局、背景、卡片外观、搜索、语言、习惯、数据，一屏可调 |
+| 顶部搜索框 | 可在抽屉切换 Bing / 百度 / Google / DuckDuckGo；输入域名或完整 URL 直接跳转 |
+| GitHub 风格热力图 | 最近 53 周 × 7 天，月份轴、星期轴、悬浮详情、点击补记 |
+| 每习惯独立配色 | 颜色深浅表示当天迭代次数（以「次/天」目标归一化为 4 档），多习惯按次数权重混色 |
+| 整页日历模式 | 近 12 个月月历铺满整页，日期数字 + 热力底色，6 列自适应 |
+| 定时提醒通知 | 每个习惯配若干执行时刻 + 提前量（分钟级），限制作息时段；只在未达标时提醒，通知上带「完成 +1」按钮 |
+| 时钟在右上角 | 工具栏内右对齐的紧凑时钟（时间 + 日期 + 问候语），可与两个圆钮并排、窄屏自动截断 |
+| 10 种语言 | 简中 / English / Español / Português (BR) / Deutsch / Français / 日本語 / Русский / العربية / 한국어，可跟随浏览器 |
+| TypeScript + Vue | `<script setup lang="ts">`，`vue-tsc` 严格类型检查 |
+
+## 国际化
+
+界面语言默认跟随浏览器（`navigator.languages` 依次匹配），也可在抽屉「语言」里固定为某一种。
+
+| 语言 | 日期与数字 | 布局方向 |
+| --- | --- | --- |
+| 简体中文 | `12月8日 周二` / `1月` | LTR |
+| 日本語 | `12月8日(火)` / `1月` | LTR |
+| English / Español / Português / Deutsch / Français / Русский / 한국어 | `Intl.DateTimeFormat`（`Tue, Dec 8` / `mar. 8 déc.` / `12월 8일`） | LTR |
+| العربية | `8 ديسمبر الثلاثاء` | **RTL** |
+
+阿拉伯语下整页 `dir=rtl`：抽屉从左滑入、滑块填充从右往左、开关开启态朝左、工具栏贴左边；日期与月份名一律走 `Intl`，不用手写 10 份月份/星期表。
+
+| 整页日历 | 深色 + 设置抽屉 |
+| --- | --- |
+| ![整页日历](docs/preview-calendar.png) | ![抽屉](docs/preview-drawer.png) |
+
+## 定时提醒
+
+提醒按「每个习惯自己的执行时刻表」走，不是每天一条汇总：
+
+| 配置项 | 位置 | 说明 |
+| --- | --- | --- |
+| 启用提醒 | 抽屉 · 提醒 | 总开关，关掉后后台连 `alarm` 一起清掉，不空转 |
+| 生效时段 | 抽屉 · 提醒 | 如 `08:00 — 22:30`，时段外不提醒；支持跨夜（`22:00 → 06:00`） |
+| 提醒时刻表 | 抽屉 · 提醒 · 每个习惯 | 一天可加多个时刻，如喝水 `09:00 / 13:00 / 16:30` |
+| 提前量 | 同上 | 0–120 分钟，`09:00` 提前 5 分钟 → 实际 `08:55` 提醒；UI 实时显示换算结果 |
+
+触发规则：
+
+- 只在**未达标**时提醒（当天次数 < 每日目标），达标即静默；同一时刻只提醒一次。
+- 通知带「完成 +1」按钮，点一下直接记一次，不用切标签页；点通知本体打开 Habito 新标签页。
+- 提醒期间没确认也没关系：下一个计划时刻到点会再提醒一次，不叠加轰炸。
+
+实现要点：
+
+- **每分钟一次 `alarm`**（不是每个时刻注册一个），命中判定交给纯函数 `lib/reminder.ts`，下游好测。
+- **后台绝不写主状态**：通知按钮的 +1 写进独立的增量桶 `habito:bumps:v1`，页面消费时只扣掉已消费的数量。页面每 350ms 防抖全量回写 `habito:state:v1`，两边共写一个键必然互相覆盖、丢打卡。
+- **service worker 单文件**：MV3 里 SW 动态 import 相对 chunk 会失败，所以后台用 `vite.background.config.ts` 单独构建并 `inlineDynamicImports`，`npm run verify` 会检查产物里没有相对 import。
+
+> 系统通知只在装成扩展后可用；`npm run dev` / `preview` 里抽屉会显示「预览环境没有系统通知能力」。
+
+## 开发与构建
+
+```bash
+npm install
+npm run dev        # 浏览器预览（chrome.storage 不可用，自动回落到 localStorage）
+npm run preview    # 预览构建产物 dist/（http://localhost:5199）
+npm run typecheck  # vue-tsc --noEmit
+npm run build      # 类型检查 + 界面构建 + 后台构建 → dist/
+npm run verify     # 63 项契约与行为断言：产物契约 22 + 提醒逻辑 26 + 后台冒烟 15
+npm run icons      # 重新生成 public/icons 下的 PNG 图标
+```
+
+## 装进 Chrome
+
+1. `npm run build`、`npm run verify`
+2. 打开 `chrome://extensions`，开启右上角「开发者模式」
+3. 点「加载已解压的扩展程序」，选择项目下的 `dist/` 目录
+4. 新建标签页即可看到 Habito
+
+> 更新代码后重新 `npm run build`，在扩展页点一次刷新按钮。
+> 注意：Chrome 137+ 已不再支持命令行 `--load-extension`，只能通过扩展页手动加载。
+
+## 交互速查
+
+- `Ctrl/Cmd + K` 或 `/`：聚焦搜索框
+- 点击任意日期格：打开当日打卡面板，`−/+` 调整各习惯次数
+- 习惯胶囊上的 `+`：为「今天」快速 +1
+- 点习惯胶囊：只看该习惯的热力图（再点一次回到全部）
+- `Esc`：依次关闭打卡面板、设置抽屉、整页模式
+- 系统通知上的「完成 +1」：直接为对应习惯记一次，通知随即消失
+
+## 数据
+
+- 存储位置：`chrome.storage.local`，键 `habito:state:v1`；开发环境回落 `localStorage`
+- 通知按钮产生的 +1 走独立增量桶 `habito:bumps:v1`，页面加载 / 运行时会合并并扣减，不会和主状态互相覆盖
+- 首次安装会生成 3 个习惯 + 近一年的示例数据，抽屉「数据」里可一键清空
+- 支持导出 / 导入 JSON 备份；本地背景图会压缩为 JPEG 后存入扩展存储
+- 所有设置改动按 350ms 防抖落盘，刷新与重开标签页都能恢复
+
+## 设计要点
+
+- **单色热力填充**：一天的格子只用一个颜色——各习惯按「当天次数 / 每日目标」取深浅档位，再以次数为权重混合。既保留习惯配色，又不会在小格子里切出碎片。
+- **两种视图分工**：紧凑视图看全年趋势（53 周），整页日历看具体日期与当月总量。
+- **玻璃卡片**：透明度 / 磨砂 / 背景模糊 / 暗化都可调；深色模式额外压暗一档保证文字对比度。
+- **状态就地合并**：`state.settings` 与 `settings.background` 始终复用同一对象引用，避免子组件在 setup 期捕获到被替换的旧对象。
+- **文案与日期分离**：`lib/date.ts` 只算周网格、月份槽位、月历区块，输出纯数字；所有文案与格式化集中在 `i18n/`，`MESSAGES` 以中文基准字典推导 `MessageKey`，其余 9 种语言用 `Record<MessageKey, string>` 强制 key 完整。
+
+## 目录
+
+```
+src/
+  App.vue                   页面骨架、背景层、快捷键、视图切换
+  background.ts             MV3 后台：每分钟 tick、发通知、通知按钮 +1
+  components/
+    SearchBar.vue           顶部搜索（引擎可选）
+    ContributionGraph.vue   紧凑热力图（53 周，月份轴随宽度对齐）
+    MonthCalendar.vue       整页月历（12 个月，6 列自适应）
+    HabitChips.vue          习惯胶囊：筛选 + 今日 +1
+    HeatTip.vue             悬浮详情（日期 + 各习惯次数）
+    HeatLegend.vue          少 → 多 图例
+    DayPopover.vue          单日打卡面板
+    SettingsDrawer.vue      右侧配置抽屉
+    ClockPanel.vue          右上角时钟与日期
+  composables/useHeatTip.ts 悬浮定位与内容（两视图共用）
+  i18n/
+    messages.ts             10 语言字典 + 语言清单
+    index.ts                t() / 数字 / 日期（Intl 驱动）+ RTL 判定
+  lib/
+    date.ts                 周网格、月份标签、月历区块
+    color.ts                深浅档位、混色、可读前景色
+    heat.ts                 单日热力底色 / 当日总量
+    reminder.ts             提醒判定纯函数（时刻表、提前量、作息时段、未达标）
+    bumps.ts                通知按钮 +1 的增量桶读写
+    storage.ts              chrome.storage.local（含 localStorage 回落）
+    search.ts               搜索引擎与 URL 识别
+    image.ts                本地背景图缩放压缩
+    backgrounds.ts          8 套渐变预设
+  store/habito.ts           全局状态 + 持久化 + 示例数据
+scripts/
+  gen-icons.mjs             零依赖 PNG 图标生成
+  verify-dist.mjs           构建产物契约校验（22 项）
+  verify-reminder.mjs       提醒判定纯逻辑断言（26 项）
+  verify-background.mjs     mock chrome 真跑 background.js 的冒烟（15 项）
+vite.background.config.ts   后台单文件构建（inlineDynamicImports）
+public/manifest.json        MV3 清单
+```

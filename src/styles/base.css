@@ -1,0 +1,327 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB',
+    'Microsoft YaHei', 'Noto Sans SC', sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text);
+  background: #101014;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow-x: hidden;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+  border: 0;
+  background: transparent;
+}
+
+::selection {
+  background: rgba(108, 92, 231, 0.24);
+}
+
+:root {
+  --surface-alpha: 0.72;
+  --surface-blur: 20px;
+  --bg-blur: 0px;
+
+  --surface: rgba(255, 255, 255, var(--surface-alpha));
+  --surface-2: rgba(16, 16, 24, 0.05);
+  --surface-3: rgba(16, 16, 24, 0.09);
+  --surface-raised: rgba(255, 255, 255, 0.94);
+
+  --text: #17171c;
+  --text-soft: #565664;
+  --text-dim: #8b8b99;
+
+  --border: rgba(16, 16, 24, 0.08);
+  --border-strong: rgba(16, 16, 24, 0.16);
+  --track: rgba(16, 16, 24, 0.12);
+  --cell-empty: rgba(118, 124, 140, 0.16);
+
+  --accent: #6c5ce7;
+  --accent-soft: rgba(108, 92, 231, 0.12);
+
+  --radius-lg: 20px;
+  --radius-md: 12px;
+
+  --shadow-card: 0 26px 60px -26px rgba(18, 18, 40, 0.32), 0 2px 10px rgba(18, 18, 40, 0.06);
+  --shadow-float: 0 20px 46px -16px rgba(18, 18, 40, 0.4), 0 2px 8px rgba(18, 18, 40, 0.12);
+}
+
+html[data-theme='dark'] {
+  --surface: rgba(22, 22, 27, var(--surface-alpha));
+  --surface-2: rgba(255, 255, 255, 0.06);
+  --surface-3: rgba(255, 255, 255, 0.1);
+  --surface-raised: rgba(38, 38, 46, 0.96);
+
+  --text: #f3f3f7;
+  --text-soft: #b8b8c6;
+  --text-dim: #83838f;
+
+  --border: rgba(255, 255, 255, 0.09);
+  --border-strong: rgba(255, 255, 255, 0.18);
+  --track: rgba(255, 255, 255, 0.14);
+  --cell-empty: rgba(255, 255, 255, 0.075);
+
+  --accent: #8f7bff;
+  --accent-soft: rgba(143, 123, 255, 0.16);
+
+  --shadow-card: 0 30px 70px -26px rgba(0, 0, 0, 0.72), 0 2px 12px rgba(0, 0, 0, 0.4);
+  --shadow-float: 0 24px 54px -18px rgba(0, 0, 0, 0.78), 0 2px 10px rgba(0, 0, 0, 0.5);
+}
+
+/* ---------- 通用玻璃卡片 ---------- */
+
+.glass {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+  -webkit-backdrop-filter: blur(var(--surface-blur)) saturate(150%);
+  backdrop-filter: blur(var(--surface-blur)) saturate(150%);
+}
+
+/* ---------- 通用控件 ---------- */
+
+.ui-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 13px;
+  white-space: nowrap;
+  transition: background 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
+}
+
+.ui-btn:hover {
+  background: var(--surface-3);
+}
+
+.ui-btn:active {
+  transform: scale(0.97);
+}
+
+.ui-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ui-btn.primary {
+  background: var(--accent);
+  border-color: transparent;
+  color: #fff;
+}
+
+.ui-btn.primary:hover {
+  filter: brightness(1.08);
+}
+
+.ui-btn.danger {
+  color: #e5484d;
+}
+
+.ui-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  color: var(--text-soft);
+  transition: background 0.16s ease, color 0.16s ease;
+}
+
+.ui-icon:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.ui-icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.ui-seg {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 11px;
+  background: var(--surface-2);
+}
+
+.ui-seg > button {
+  flex: 1;
+  height: 28px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  color: var(--text-soft);
+  transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.ui-seg > button:hover {
+  color: var(--text);
+}
+
+.ui-seg > button.on {
+  background: var(--surface-raised);
+  color: var(--text);
+  box-shadow: 0 1px 3px rgba(18, 18, 40, 0.16);
+}
+
+.ui-input {
+  height: 32px;
+  min-width: 0;
+  padding: 0 10px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 13px;
+  outline: none;
+  transition: border-color 0.16s ease, background 0.16s ease;
+}
+
+.ui-input::placeholder {
+  color: var(--text-dim);
+}
+
+.ui-input:focus {
+  border-color: var(--accent);
+  background: var(--surface-raised);
+}
+
+.ui-input.small {
+  width: 52px;
+  text-align: center;
+  padding: 0 4px;
+}
+
+.ui-color {
+  width: 34px;
+  height: 32px;
+  padding: 2px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  cursor: pointer;
+}
+
+.ui-color::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+.ui-color::-webkit-color-swatch {
+  border: 0;
+  border-radius: 6px;
+}
+
+.ui-range {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--track);
+  outline: none;
+  cursor: pointer;
+}
+
+.ui-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: #fff;
+  border: 1px solid rgba(18, 18, 40, 0.14);
+  box-shadow: 0 1px 4px rgba(18, 18, 40, 0.32);
+  transition: transform 0.14s ease;
+}
+
+.ui-range::-webkit-slider-thumb:hover {
+  transform: scale(1.12);
+}
+
+.ui-switch {
+  position: relative;
+  width: 40px;
+  height: 23px;
+  flex: none;
+  border-radius: 13px;
+  background: var(--track);
+  transition: background 0.18s ease;
+}
+
+.ui-switch::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(18, 18, 40, 0.34);
+  transition: transform 0.18s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.ui-switch.on {
+  background: var(--accent);
+}
+
+.ui-switch.on::after {
+  transform: translateX(17px);
+}
+
+/* RTL：开启态滑块朝书写方向（左）移动，关闭态停在右侧 */
+html[dir='rtl'] .ui-switch::after {
+  left: auto;
+  right: 2px;
+}
+
+html[dir='rtl'] .ui-switch.on::after {
+  transform: translateX(-17px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

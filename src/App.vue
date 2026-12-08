@@ -1,0 +1,295 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref, watchEffect } from 'vue'
+import ClockPanel from './components/ClockPanel.vue'
+import ContributionGraph from './components/ContributionGraph.vue'
+import DayPopover from './components/DayPopover.vue'
+import MonthCalendar from './components/MonthCalendar.vue'
+import SearchBar from './components/SearchBar.vue'
+import SettingsDrawer from './components/SettingsDrawer.vue'
+import { presetCss } from './lib/backgrounds'
+import { buildTarget } from './lib/search'
+import { isRtl, locale, t } from './i18n'
+import { initHabito, loaded, resolvedTheme, state } from './store/habito'
+
+const drawerOpen = ref(false)
+const pick = ref<{ dateKey: string; rect: DOMRect } | null>(null)
+const searchRef = ref<InstanceType<typeof SearchBar> | null>(null)
+
+const full = computed(() => state.settings.fullCalendar)
+
+/**
+ * 只用长属性（background-image / background-color），不要和 background 简写混用，
+ * 否则 Vue 打补丁时简写会把 url() 覆盖掉。
+ */
+const bgStyle = computed<Record<string, string>>(() => {
+  const bg = state.settings.background
+  const base = { backgroundColor: '#0f0f13' }
+  if (bg.kind === 'image') {
+    return bg.imageUrl
+      ? { ...base, backgroundImage: `url("${bg.imageUrl}")` }
+      : { ...base, backgroundImage: 'linear-gradient(140deg, #2b2b33 0%, #15151a 100%)' }
+  }
+  if (bg.kind === 'color') return { ...base, backgroundImage: 'none', backgroundColor: bg.color }
+  return { ...base, backgroundImage: presetCss(bg.presetId) }
+})
+
+const dimStyle = computed<Record<string, string>>(() => {
+  const base = state.settings.background.dim
+  // 深色模式下压暗背景，避免亮色渐变把浅色文字冲掉
+  const dim = resolvedTheme.value === 'dark' ? Math.min(0.92, base + 0.42) : base
+  return {
+    background: `linear-gradient(180deg, rgba(0,0,0,${(dim * 0.6).toFixed(3)}) 0%, rgba(0,0,0,${dim.toFixed(3)}) 100%)`,
+  }
+})
+
+watchEffect(() => {
+  const root = document.documentElement
+  root.dataset.theme = resolvedTheme.value
+  // 阿拉伯语 / 希伯来语等从右往左书写，整页方向随之切换
+  root.dir = isRtl.value ? 'rtl' : 'ltr'
+  root.lang = locale.value
+  root.style.setProperty('--surface-alpha', String(state.settings.surfaceOpacity))
+  root.style.setProperty('--surface-blur', `${state.settings.surfaceBlur}px`)
+  root.style.setProperty('--bg-blur', `${state.settings.background.blur}px`)
+})
+
+function onSearch(query: string): void {
+  const target = buildTarget(query, state.settings.searchEngine)
+  if (target) window.location.href = target
+}
+
+function onPick(payload: { dateKey: string; rect: DOMRect }): void {
+  pick.value = payload
+}
+
+function toggleFull(): void {
+  state.settings.fullCalendar = !state.settings.fullCalendar
+  pick.value = null
+}
+
+function onKeydown(event: KeyboardEvent): void {
+  if (event.key === 'Escape') {
+    if (pick.value) {
+      pick.value = null
+      return
+    }
+    if (drawerOpen.value) {
+      drawerOpen.value = false
+      return
+    }
+    if (state.settings.fullCalendar) state.settings.fullCalendar = false
+    return
+  }
+
+  const target = event.target as HTMLElement | null
+  const typing =
+    !!target &&
+    (target.tagName === 'INPUT' ||
+      target.tagName === 'TEXTAREA' ||
+      target.tagName === 'SELECT' ||
+      target.isContentEditable)
+
+  if (typing || drawerOpen.value) return
+
+  const isSlash = event.key === '/'
+  const isCommandK = (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k'
+  if (isSlash || isCommandK) {
+    event.preventDefault()
+    searchRef.value?.focus()
+  }
+}
+
+onMounted(() => {
+  void initHabito()
+  window.addEventListener('keydown', onKeydown)
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onKeydown)
+})
+</script>
+
+<template>
+  <div class="page" :class="{ 'is-full': full }">
+    <div class="bg-layer" :style="bgStyle" aria-hidden="true" />
+    <div class="bg-dim" :style="dimStyle" aria-hidden="true" />
+
+    <div class="toolbar">
+      <ClockPanel v-if="state.settings.showClock && !full" />
+      <button class="tool" :title="full ? t('app.full.exit') : t('app.full.enter')" @click="toggleFull">
+        <svg v-if="!full" viewBox="0 0 24 24" fill="none">
+          <path
+            d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"
+            stroke="currentColor"
+            stroke-width="1.7"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+        <svg v-else viewBox="0 0 24 24" fill="none">
+          <path
+            d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"
+            stroke="currentColor"
+            stroke-width="1.7"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+      </button>
+      <button class="tool" :title="t('app.settings')" @click="drawerOpen = true">
+        <svg viewBox="0 0 24 24" fill="none">
+          <path d="M4 7h10M18 7h2M4 12h4M12 12h8M4 17h12M20 17h0" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+          <circle cx="16" cy="7" r="2" stroke="currentColor" stroke-width="1.7" />
+          <circle cx="10" cy="12" r="2" stroke="currentColor" stroke-width="1.7" />
+          <circle cx="18" cy="17" r="2" stroke="currentColor" stroke-width="1.7" />
+        </svg>
+      </button>
+    </div>
+
+    <main class="stage">
+      <section class="top">
+        <SearchBar ref="searchRef" @submit="onSearch" />
+      </section>
+
+      <ContributionGraph v-if="loaded && !full" @pick="onPick" />
+      <MonthCalendar v-else-if="loaded" @pick="onPick" />
+      <div v-else class="loading">{{ t('app.loading') }}</div>
+    </main>
+
+    <SettingsDrawer v-model:open="drawerOpen" />
+    <DayPopover :date-key="pick?.dateKey ?? null" :rect="pick?.rect ?? null" @close="pick = null" />
+  </div>
+</template>
+
+<style scoped>
+.page {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  isolation: isolate;
+}
+
+.bg-layer {
+  position: fixed;
+  inset: -80px;
+  z-index: 0;
+  background-size: cover;
+  background-position: center;
+  filter: blur(var(--bg-blur));
+  transition: background 0.4s ease, filter 0.25s ease;
+}
+
+.bg-dim {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  transition: background 0.3s ease;
+}
+
+.toolbar {
+  position: fixed;
+  top: 18px;
+  inset-inline-end: 20px;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-soft);
+  box-shadow: var(--shadow-card);
+  -webkit-backdrop-filter: blur(var(--surface-blur)) saturate(150%);
+  backdrop-filter: blur(var(--surface-blur)) saturate(150%);
+  transition: color 0.16s ease, transform 0.16s ease, background 0.16s ease;
+}
+
+.tool:hover {
+  color: var(--text);
+  transform: translateY(-1px);
+}
+
+.tool:active {
+  transform: scale(0.96);
+}
+
+.tool svg {
+  width: 18px;
+  height: 18px;
+}
+
+.stage {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  width: min(1160px, calc(100vw - 48px));
+  margin: 0 auto;
+  /* 顶部留出固定工具栏（时钟 + 按钮）的高度，避免内容钻到它下面 */
+  padding: 68px 0 34px;
+}
+
+.top {
+  flex: none;
+  /* 搜索框与热力图之间的呼吸空间 */
+  margin-bottom: clamp(20px, 3.2vh, 32px);
+}
+
+.loading {
+  padding: 40px 0;
+  text-align: center;
+  font-size: 13px;
+  color: var(--text-soft);
+  animation: pulse 1.4s ease-in-out infinite;
+}
+
+/* ---------- 整页日历模式 ---------- */
+
+.page.is-full {
+  height: 100vh;
+  overflow: hidden;
+}
+
+.page.is-full .stage {
+  justify-content: flex-start;
+  width: min(1400px, calc(100vw - 48px));
+  height: 100vh;
+  padding: 62px 0 22px;
+}
+
+.page.is-full .top {
+  margin-bottom: 14px;
+}
+
+.page.is-full :deep(.search) {
+  height: 46px;
+  width: min(520px, 100%);
+  border-radius: 14px;
+}
+
+.page.is-full :deep(.search .input) {
+  font-size: 14px;
+}
+
+@keyframes pulse {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+</style>

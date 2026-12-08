@@ -1,0 +1,74 @@
+/** 单个习惯的提醒配置：固定时刻表 + 提前量 */
+export interface HabitReminder {
+  enabled: boolean
+  /** 每天的执行时刻表（HH:mm，升序），每个时刻提前 leadMinutes 分钟提醒 */
+  times: string[]
+  /** 提前多少分钟提醒，0 ~ 120 */
+  leadMinutes: number
+}
+
+/** 全局提醒配置：总开关 + 作息时段 */
+export interface ReminderSettings {
+  enabled: boolean
+  /** 作息时段起点（HH:mm），时段外不提醒 */
+  windowStart: string
+  /** 作息时段终点（HH:mm），支持跨夜（如 22:00 → 06:00） */
+  windowEnd: string
+}
+
+export interface Habit {
+  id: string
+  name: string
+  /** 该习惯在热力图上的主色（#rrggbb） */
+  color: string
+  /** 每日目标次数，用于把「次数」映射成颜色深浅 */
+  goal: number
+  createdAt: string
+  reminder: HabitReminder
+}
+
+export type DayRecord = Record<string, number>
+export type Records = Record<string, DayRecord>
+
+export type ThemeMode = 'light' | 'dark' | 'auto'
+export type BackgroundKind = 'preset' | 'image' | 'color'
+
+/** 当前支持的界面语言（全球使用人数前 10 的自然语言） */
+export type Locale = 'zh-CN' | 'en' | 'es' | 'pt-BR' | 'de' | 'fr' | 'ja' | 'ru' | 'ar' | 'ko'
+/** 语言偏好：auto = 跟随浏览器 */
+export type LocalePreference = Locale | 'auto'
+
+export interface BackgroundSettings {
+  kind: BackgroundKind
+  presetId: string
+  imageUrl: string
+  color: string
+  /** 背景模糊 px */
+  blur: number
+  /** 暗化遮罩 0 ~ 0.8 */
+  dim: number
+}
+
+export interface Settings {
+  theme: ThemeMode
+  background: BackgroundSettings
+  /** 玻璃卡片不透明度 0.25 ~ 1 */
+  surfaceOpacity: number
+  /** 玻璃卡片模糊 px */
+  surfaceBlur: number
+  showClock: boolean
+  weekStart: 0 | 1
+  searchEngine: string
+  locale: LocalePreference
+  reminder: ReminderSettings
+  activeHabitId: string | null
+  fullCalendar: boolean
+  /** 是否仍在使用首次安装生成的示例数据 */
+  demo: boolean
+}
+
+export interface HabitoState {
+  habits: Habit[]
+  records: Records
+  settings: Settings
+}
