@@ -19,6 +19,7 @@ TypeScript + Vue 3 + Vite，Manifest V3，无后端、无网络请求，数据�
 | 时钟在右上角 | 工具栏内右对齐的紧凑时钟（时间 + 日期 + 问候语），可与两个圆钮并排、窄屏自动截断 |
 | 10 种语言 | 简中 / English / Español / Português (BR) / Deutsch / Français / 日本語 / Русский / العربية / 한국어，可跟随浏览器 |
 | TypeScript + Vue | `<script setup lang="ts">`，`vue-tsc` 严格类型检查 |
+| 分享成图 | 工具栏一键把当前视图渲染成 2160×1080 的 PNG：热力图 + 总迭代 / 活跃天数 / 最长连续，可走系统分享面板或直接下载 |
 
 ## 国际化
 
@@ -70,7 +71,7 @@ npm run dev        # 浏览器预览（chrome.storage 不可用，自动回落�
 npm run preview    # 预览构建产物 dist/（http://localhost:5199）
 npm run typecheck  # vue-tsc --noEmit
 npm run build      # 类型检查 + 界面构建 + 后台构建 → dist/
-npm run verify     # 63 项契约与行为断言：产物契约 22 + 提醒逻辑 26 + 后台冒烟 15
+npm run verify     # 107 项契约与行为断言：产物契约 22 + 提醒逻辑 26 + 后台冒烟 15 + 存储 22 + 分享统计 22
 npm run icons      # 重新生成 public/icons 下的 PNG 图标
 ```
 
@@ -92,6 +93,7 @@ npm run icons      # 重新生成 public/icons 下的 PNG 图标
 - 点习惯胶囊：只看该习惯的热力图（再点一次回到全部）
 - `Esc`：依次关闭打卡面板、设置抽屉、整页模式
 - 系统通知上的「完成 +1」：直接为对应习惯记一次，通知随即消失
+- 工具栏「分享」按钮：生成 2160×1080 的卡片图，支持系统分享或下载 PNG；筛选了单个习惯时，卡片只画它
 
 ## 数据
 
@@ -99,6 +101,7 @@ npm run icons      # 重新生成 public/icons 下的 PNG 图标
 - 通知按钮产生的 +1 走独立增量桶 `habito:bumps:v1`，页面加载 / 运行时会合并并扣减，不会和主状态互相覆盖
 - 首次安装会生成 3 个习惯 + 近一年的示例数据，抽屉「数据」里可一键清空
 - 支持导出 / 导入 JSON 备份；本地背景图会压缩为 JPEG 后存入扩展存储
+- 分享卡片**不读取本地背景图**，只用主题底色与习惯色光晕：绘制要保持同步（`navigator.share` 依赖用户激活），也避免把私人图片顺手分享出去
 - 所有设置改动按 350ms 防抖落盘，刷新与重开标签页都能恢复
 
 ## 设计要点
@@ -124,6 +127,7 @@ src/
     HeatLegend.vue          少 → 多 图例
     DayPopover.vue          单日打卡面板
     SettingsDrawer.vue      右侧配置抽屉
+    ShareMenu.vue           工具栏分享菜单（系统分享 / 下载 PNG）
     ClockPanel.vue          右上角时钟与日期
   composables/useHeatTip.ts 悬浮定位与内容（两视图共用）
   i18n/
@@ -138,6 +142,8 @@ src/
     storage.ts              chrome.storage.local（含 localStorage 回落）
     search.ts               搜索引擎与 URL 识别
     image.ts                本地背景图缩放压缩
+    share.ts                分享统计口径（区间、活跃天数、最长连续）
+    share-card.ts           2160×1080 卡片 Canvas 渲染与 PNG 导出
     backgrounds.ts          8 套渐变预设
   store/habito.ts           全局状态 + 持久化 + 示例数据
 scripts/
@@ -145,6 +151,7 @@ scripts/
   verify-dist.mjs           构建产物契约校验（22 项）
   verify-reminder.mjs       提醒判定纯逻辑断言（26 项）
   verify-background.mjs     mock chrome 真跑 background.js 的冒烟（15 项）
+  verify-share.mjs          分享统计纯逻辑断言（22 项）
 vite.background.config.ts   后台单文件构建（inlineDynamicImports）
 public/manifest.json        MV3 清单
 ```

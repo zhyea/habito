@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Habito · 习惯新标签页",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "把新标签页变成你的习惯热力图：搜索、打卡、日历可视化，按习惯定时提醒。",
   "chrome_url_overrides": {
     "newtab": "newtab.html"

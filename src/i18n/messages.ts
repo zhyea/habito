@@ -129,6 +129,19 @@ const zh = {
   'drawer.reminder.noTimes': '尚未添加时刻，加一个就会在该时刻前提醒。',
   'drawer.reminder.removeTime': '删除 {time}',
   'drawer.reminder.unsupported': '预览环境没有系统通知能力，装入 Chrome 扩展后才生效。',
+
+  'share.entry': '分享我的热力图',
+  'share.title': '我的习惯热力图',
+  'share.footer': 'Habito · 每天一点点',
+  'share.menu.share': '系统分享…',
+  'share.menu.download': '下载 PNG',
+  'share.msg.shared': '已打开系统分享',
+  'share.msg.saved': '分享图已保存',
+  'share.msg.failed': '生成分享图失败',
+  'share.msg.generating': '正在生成…',
+  'share.stat.total': '总迭代',
+  'share.stat.activeDays': '活跃天数',
+  'share.stat.longestStreak': '最长连续',
 } as const
 
 export type MessageKey = keyof typeof zh
@@ -258,6 +271,19 @@ const en: Record<MessageKey, string> = {
   'drawer.reminder.noTimes': 'No times yet. Add one to be reminded before it.',
   'drawer.reminder.removeTime': 'Remove {time}',
   'drawer.reminder.unsupported': 'Preview builds have no system notifications. Install as a Chrome extension to use them.',
+
+  'share.entry': 'Share my heatmap',
+  'share.title': 'My habit heatmap',
+  'share.footer': 'Habito · a little every day',
+  'share.menu.share': 'System share…',
+  'share.menu.download': 'Download PNG',
+  'share.msg.shared': 'Share sheet opened',
+  'share.msg.saved': 'Share image saved',
+  'share.msg.failed': 'Could not build the share image',
+  'share.msg.generating': 'Rendering…',
+  'share.stat.total': 'Check-ins',
+  'share.stat.activeDays': 'Active days',
+  'share.stat.longestStreak': 'Best streak',
 }
 
 const es: Record<MessageKey, string> = {
@@ -385,6 +411,19 @@ const es: Record<MessageKey, string> = {
   'drawer.reminder.noTimes': 'Aún no hay horas. Añade una para recibir el aviso antes.',
   'drawer.reminder.removeTime': 'Eliminar {time}',
   'drawer.reminder.unsupported': 'La vista previa no tiene notificaciones del sistema. Instala la extensión de Chrome para usarlas.',
+
+  'share.entry': 'Compartir mi mapa',
+  'share.title': 'Mi mapa de hábitos',
+  'share.footer': 'Habito · un poco cada día',
+  'share.menu.share': 'Compartir…',
+  'share.menu.download': 'Descargar PNG',
+  'share.msg.shared': 'Panel de compartir abierto',
+  'share.msg.saved': 'Imagen guardada',
+  'share.msg.failed': 'No se pudo crear la imagen',
+  'share.msg.generating': 'Generando…',
+  'share.stat.total': 'Registros',
+  'share.stat.activeDays': 'Días activos',
+  'share.stat.longestStreak': 'Mejor racha',
 }
 
 const ptBR: Record<MessageKey, string> = {
@@ -512,6 +551,19 @@ const ptBR: Record<MessageKey, string> = {
   'drawer.reminder.noTimes': 'Nenhum horário ainda. Adicione um para ser lembrado antes.',
   'drawer.reminder.removeTime': 'Remover {time}',
   'drawer.reminder.unsupported': 'A prévia não tem notificações do sistema. Instale a extensão do Chrome para usar.',
+
+  'share.entry': 'Compartilhar meu mapa',
+  'share.title': 'Meu mapa de hábitos',
+  'share.footer': 'Habito · um pouco por dia',
+  'share.menu.share': 'Compartilhar…',
+  'share.menu.download': 'Baixar PNG',
+  'share.msg.shared': 'Painel de compartilhamento aberto',
+  'share.msg.saved': 'Imagem salva',
+  'share.msg.failed': 'Não foi possível gerar a imagem',
+  'share.msg.generating': 'Gerando…',
+  'share.stat.total': 'Registros',
+  'share.stat.activeDays': 'Dias ativos',
+  'share.stat.longestStreak': 'Melhor sequência',
 }
 
 const de: Record<MessageKey, string> = {
@@ -639,6 +691,19 @@ const de: Record<MessageKey, string> = {
   'drawer.reminder.noTimes': 'Noch keine Zeit. Füge eine hinzu, um vorher erinnert zu werden.',
   'drawer.reminder.removeTime': '{time} entfernen',
   'drawer.reminder.unsupported': 'In der Vorschau gibt es keine Systembenachrichtigungen. Erst als Chrome-Erweiterung verfügbar.',
+
+  'share.entry': 'Heatmap teilen',
+  'share.title': 'Mein Habit-Heatmap',
+  'share.footer': 'Habito · jeden Tag ein bisschen',
+  'share.menu.share': 'Teilen…',
+  'share.menu.download': 'PNG speichern',
+  'share.msg.shared': 'Teilen-Dialog geöffnet',
+  'share.msg.saved': 'Bild gespeichert',
+  'share.msg.failed': 'Bild konnte nicht erstellt werden',
+  'share.msg.generating': 'Wird erstellt…',
+  'share.stat.total': 'Check-ins',
+  'share.stat.activeDays': 'Aktive Tage',
+  'share.stat.longestStreak': 'Längste Serie',
 }
 
 const fr: Record<MessageKey, string> = {
@@ -766,6 +831,19 @@ const fr: Record<MessageKey, string> = {
   'drawer.reminder.noTimes': 'Aucune heure pour l’instant. Ajoutez-en une pour être prévenu avant.',
   'drawer.reminder.removeTime': 'Supprimer {time}',
   'drawer.reminder.unsupported': 'L’aperçu n’a pas de notifications système. Installez l’extension Chrome pour les utiliser.',
+
+  'share.entry': 'Partager ma carte',
+  'share.title': 'Ma carte d’habitudes',
+  'share.footer': 'Habito · un peu chaque jour',
+  'share.menu.share': 'Partager…',
+  'share.menu.download': 'Télécharger le PNG',
+  'share.msg.shared': 'Panneau de partage ouvert',
+  'share.msg.saved': 'Image enregistrée',
+  'share.msg.failed': 'Impossible de créer l’image',
+  'share.msg.generating': 'Génération…',
+  'share.stat.total': 'Validations',
+  'share.stat.activeDays': 'Jours actifs',
+  'share.stat.longestStreak': 'Meilleure série',
 }
 
 const ja: Record<MessageKey, string> = {
@@ -893,6 +971,19 @@ const ja: Record<MessageKey, string> = {
   'drawer.reminder.noTimes': '時刻が未設定です。追加するとその時刻の前に通知します。',
   'drawer.reminder.removeTime': '{time} を削除',
   'drawer.reminder.unsupported': 'プレビューではシステム通知が使えません。Chrome 拡張として導入すると有効になります。',
+
+  'share.entry': 'ヒートマップを共有',
+  'share.title': 'わたしの習慣ヒートマップ',
+  'share.footer': 'Habito · 毎日すこしずつ',
+  'share.menu.share': '共有…',
+  'share.menu.download': 'PNG を保存',
+  'share.msg.shared': '共有パネルを開きました',
+  'share.msg.saved': '画像を保存しました',
+  'share.msg.failed': '画像の生成に失敗しました',
+  'share.msg.generating': '生成中…',
+  'share.stat.total': '合計回数',
+  'share.stat.activeDays': '記録日数',
+  'share.stat.longestStreak': '最長連続',
 }
 
 const ru: Record<MessageKey, string> = {
@@ -1020,6 +1111,19 @@ const ru: Record<MessageKey, string> = {
   'drawer.reminder.noTimes': 'Времени пока нет. Добавьте — и напомним заранее.',
   'drawer.reminder.removeTime': 'Удалить {time}',
   'drawer.reminder.unsupported': 'В предпросмотре нет системных уведомлений. Установите расширение Chrome.',
+
+  'share.entry': 'Поделиться картой',
+  'share.title': 'Моя карта привычек',
+  'share.footer': 'Habito · понемногу каждый день',
+  'share.menu.share': 'Поделиться…',
+  'share.menu.download': 'Скачать PNG',
+  'share.msg.shared': 'Открыто окно отправки',
+  'share.msg.saved': 'Изображение сохранено',
+  'share.msg.failed': 'Не удалось создать изображение',
+  'share.msg.generating': 'Создание…',
+  'share.stat.total': 'Отметок',
+  'share.stat.activeDays': 'Активных дней',
+  'share.stat.longestStreak': 'Лучшая серия',
 }
 
 const ar: Record<MessageKey, string> = {
@@ -1147,6 +1251,19 @@ const ar: Record<MessageKey, string> = {
   'drawer.reminder.noTimes': 'لا توجد أوقات بعد. أضف وقتًا ليصلك تنبيه قبله.',
   'drawer.reminder.removeTime': 'حذف {time}',
   'drawer.reminder.unsupported': 'المعاينة لا تدعم إشعارات النظام. ثبّت إضافة Chrome لتفعيلها.',
+
+  'share.entry': 'مشاركة الخريطة',
+  'share.title': 'خريطة عاداتي',
+  'share.footer': 'Habito · قليل كل يوم',
+  'share.menu.share': 'مشاركة…',
+  'share.menu.download': 'تنزيل PNG',
+  'share.msg.shared': 'تم فتح لوحة المشاركة',
+  'share.msg.saved': 'تم حفظ الصورة',
+  'share.msg.failed': 'تعذّر إنشاء الصورة',
+  'share.msg.generating': 'جارٍ الإنشاء…',
+  'share.stat.total': 'مرات التسجيل',
+  'share.stat.activeDays': 'أيام النشاط',
+  'share.stat.longestStreak': 'أطول سلسلة',
 }
 
 const ko: Record<MessageKey, string> = {
@@ -1274,6 +1391,19 @@ const ko: Record<MessageKey, string> = {
   'drawer.reminder.noTimes': '아직 시각이 없습니다. 추가하면 그 시각 전에 알려드려요.',
   'drawer.reminder.removeTime': '{time} 삭제',
   'drawer.reminder.unsupported': '미리보기에는 시스템 알림이 없습니다. Chrome 확장으로 설치하면 동작합니다.',
+
+  'share.entry': '히트맵 공유',
+  'share.title': '나의 습관 히트맵',
+  'share.footer': 'Habito · 매일 조금씩',
+  'share.menu.share': '공유…',
+  'share.menu.download': 'PNG 저장',
+  'share.msg.shared': '공유 패널을 열었습니다',
+  'share.msg.saved': '이미지를 저장했습니다',
+  'share.msg.failed': '이미지를 만들지 못했습니다',
+  'share.msg.generating': '생성 중…',
+  'share.stat.total': '총 기록',
+  'share.stat.activeDays': '활동 일수',
+  'share.stat.longestStreak': '최장 연속',
 }
 
 export const MESSAGES: Record<Locale, Record<MessageKey, string>> = {

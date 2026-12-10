@@ -655,7 +655,7 @@ function reminderPreview(habit: Habit): string {
           <p v-if="message" class="message">{{ message }}</p>
 
           <footer class="foot">
-            <span>Habito 1.1.0</span>
+            <span>Habito 1.2.0</span>
             <span>{{ t('common.esc') }}</span>
           </footer>
         </div>

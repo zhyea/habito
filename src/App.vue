@@ -6,14 +6,28 @@ import DayPopover from './components/DayPopover.vue'
 import MonthCalendar from './components/MonthCalendar.vue'
 import SearchBar from './components/SearchBar.vue'
 import SettingsDrawer from './components/SettingsDrawer.vue'
+import ShareMenu from './components/ShareMenu.vue'
 import { presetCss } from './lib/backgrounds'
 import { buildTarget } from './lib/search'
 import { isRtl, locale, t } from './i18n'
 import { initHabito, loaded, resolvedTheme, state } from './store/habito'
 
 const drawerOpen = ref(false)
+const shareOpen = ref(false)
 const pick = ref<{ dateKey: string; rect: DOMRect } | null>(null)
 const searchRef = ref<InstanceType<typeof SearchBar> | null>(null)
+
+const toast = ref('')
+let toastTimer = 0
+
+/** 分享结果只给一句短反馈，不弹窗打断 */
+function showToast(text: string): void {
+  toast.value = text
+  window.clearTimeout(toastTimer)
+  toastTimer = window.setTimeout(() => {
+    toast.value = ''
+  }, 2400)
+}
 
 const full = computed(() => state.settings.fullCalendar)
 
@@ -77,6 +91,10 @@ function onKeydown(event: KeyboardEvent): void {
       drawerOpen.value = false
       return
     }
+    if (shareOpen.value) {
+      shareOpen.value = false
+      return
+    }
     if (state.settings.fullCalendar) state.settings.fullCalendar = false
     return
   }
@@ -89,7 +107,7 @@ function onKeydown(event: KeyboardEvent): void {
       target.tagName === 'SELECT' ||
       target.isContentEditable)
 
-  if (typing || drawerOpen.value) return
+  if (typing || drawerOpen.value || shareOpen.value) return
 
   const isSlash = event.key === '/'
   const isCommandK = (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k'
@@ -106,7 +124,19 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown)
+  window.clearTimeout(toastTimer)
 })
+
+/** 设置抽屉与分享菜单互斥：两者都是浮层，同时开着会互相遮挡 */
+function openSettings(): void {
+  shareOpen.value = false
+  drawerOpen.value = true
+}
+
+function toggleShare(): void {
+  drawerOpen.value = false
+  shareOpen.value = !shareOpen.value
+}
 </script>
 
 <template>
@@ -136,7 +166,22 @@ onBeforeUnmount(() => {
           />
         </svg>
       </button>
-      <button class="tool" :title="t('app.settings')" @click="drawerOpen = true">
+      <button
+        class="tool"
+        :title="t('share.entry')"
+        :aria-label="t('share.entry')"
+        aria-haspopup="menu"
+        :aria-expanded="shareOpen"
+        @click="toggleShare"
+      >
+        <svg viewBox="0 0 24 24" fill="none">
+          <circle cx="17.5" cy="6" r="2.4" stroke="currentColor" stroke-width="1.7" />
+          <circle cx="6.5" cy="12" r="2.4" stroke="currentColor" stroke-width="1.7" />
+          <circle cx="17.5" cy="18" r="2.4" stroke="currentColor" stroke-width="1.7" />
+          <path d="M8.7 10.9 15.3 7.2M8.7 13.1l6.6 3.7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+        </svg>
+      </button>
+      <button class="tool" :title="t('app.settings')" @click="openSettings">
         <svg viewBox="0 0 24 24" fill="none">
           <path d="M4 7h10M18 7h2M4 12h4M12 12h8M4 17h12M20 17h0" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
           <circle cx="16" cy="7" r="2" stroke="currentColor" stroke-width="1.7" />
@@ -144,6 +189,7 @@ onBeforeUnmount(() => {
           <circle cx="18" cy="17" r="2" stroke="currentColor" stroke-width="1.7" />
         </svg>
       </button>
+      <ShareMenu :open="shareOpen" @update:open="shareOpen = $event" @toast="showToast" />
     </div>
 
     <main class="stage">
@@ -158,6 +204,10 @@ onBeforeUnmount(() => {
 
     <SettingsDrawer v-model:open="drawerOpen" />
     <DayPopover :date-key="pick?.dateKey ?? null" :rect="pick?.rect ?? null" @close="pick = null" />
+
+    <Transition name="toast">
+      <p v-if="toast" class="toast" role="status">{{ toast }}</p>
+    </Transition>
   </div>
 </template>
 
@@ -291,5 +341,36 @@ onBeforeUnmount(() => {
   50% {
     opacity: 1;
   }
+}
+
+/* ---------- 分享反馈 ---------- */
+
+.toast {
+  position: fixed;
+  bottom: 28px;
+  left: 50%;
+  z-index: 90;
+  padding: 9px 16px;
+  border-radius: 11px;
+  border: 1px solid var(--border);
+  background: var(--surface-raised);
+  color: var(--text);
+  font-size: 12.5px;
+  box-shadow: var(--shadow-float);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  backdrop-filter: blur(18px) saturate(150%);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.toast-enter-active,
+.toast-leave-active {
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.toast-enter-from,
+.toast-leave-to {
+  opacity: 0;
+  transform: translate(-50%, 8px);
 }
 </style>
