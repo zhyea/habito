@@ -1,5 +1,5 @@
 import { computed, reactive, ref, watch } from 'vue'
-import type { Habit, HabitoState, Records, Settings } from '../types'
+import type { Habit, HabitoState, Records, SearchBoxSettings, Settings } from '../types'
 import { addDays, toKey } from '../lib/date'
 import { applyBumps, BUMPS_KEY, type Bumps, emptyBumps, readBumps, writeBumps } from '../lib/bumps'
 import { DEFAULT_REMINDER, defaultHabitReminder, normalizeTime } from '../lib/reminder'
@@ -19,6 +19,7 @@ export const DEFAULT_SETTINGS: Settings = {
   },
   surfaceOpacity: 0.72,
   surfaceBlur: 20,
+  search: { radius: 50, width: 0.9, opacity: 0.64, shadow: true },
   showClock: true,
   weekStart: 1,
   searchEngine: 'bing',
@@ -42,6 +43,7 @@ export const state = reactive<HabitoState>({
     ...DEFAULT_SETTINGS,
     background: { ...DEFAULT_SETTINGS.background },
     reminder: { ...DEFAULT_SETTINGS.reminder },
+    search: { ...DEFAULT_SETTINGS.search },
   },
 })
 
@@ -131,17 +133,33 @@ export function initHabito(): Promise<void> {
   return initPromise
 }
 
+/** 脏存档里可能是字符串、越界值或缺失，一律夹回合法区间 */
+function clampSearchStyle(input: SearchBoxSettings): SearchBoxSettings {
+  const radius = Math.round(Number(input.radius))
+  const width = Number(input.width)
+  const opacity = Number(input.opacity)
+  return {
+    radius: Number.isFinite(radius) ? Math.min(100, Math.max(0, radius)) : DEFAULT_SETTINGS.search.radius,
+    width: Number.isFinite(width) ? Math.min(1, Math.max(0.6, width)) : DEFAULT_SETTINGS.search.width,
+    opacity: Number.isFinite(opacity) ? Math.min(1, Math.max(0.4, opacity)) : DEFAULT_SETTINGS.search.opacity,
+    // 只有显式 false 才关闭投影，缺失时保持默认开启
+    shadow: input.shadow !== false,
+  }
+}
+
 /**
  * 就地合并设置，保持 state.settings 与其子对象的引用不变。
- * 组件在 setup 阶段可能已持有 background / reminder 等子对象的引用，整体替换会让它们变哑。
+ * 组件在 setup 阶段可能已持有 background / reminder / search 等子对象的引用，整体替换会让它们变哑。
  */
 function applySettings(next: Settings): void {
   Object.assign(state.settings.background, next.background)
   Object.assign(state.settings.reminder, next.reminder)
+  Object.assign(state.settings.search, clampSearchStyle({ ...DEFAULT_SETTINGS.search, ...next.search }))
   Object.assign(state.settings, {
     ...next,
     background: state.settings.background,
     reminder: state.settings.reminder,
+    search: state.settings.search,
   })
 }
 
@@ -177,6 +195,7 @@ async function runInit(): Promise<void> {
       ...saved.settings,
       background: { ...DEFAULT_SETTINGS.background, ...(saved.settings.background ?? {}) },
       reminder: { ...DEFAULT_SETTINGS.reminder, ...(saved.settings.reminder ?? {}) },
+      search: { ...DEFAULT_SETTINGS.search, ...(saved.settings.search ?? {}) },
     })
     if (state.settings.activeHabitId && !state.habits.some(h => h.id === state.settings.activeHabitId)) {
       state.settings.activeHabitId = null
@@ -193,6 +212,7 @@ async function runInit(): Promise<void> {
       ...DEFAULT_SETTINGS,
       background: { ...DEFAULT_SETTINGS.background },
       reminder: { ...DEFAULT_SETTINGS.reminder },
+      search: { ...DEFAULT_SETTINGS.search },
       demo: true,
     })
   }
@@ -353,6 +373,22 @@ export function bump(habitId: string, dateKey: string, delta: number): void {
 export function clearAllRecords(): void {
   state.records = {}
   state.settings.demo = false
+}
+
+/**
+ * 恢复默认设置：主题、背景、卡片、搜索框、提醒都回到出厂值。
+ * 习惯与打卡记录不在此列，避免一次误点抹掉数据；demo 是数据状态标记，也一并保留。
+ */
+export function resetSettings(): void {
+  applySettings({
+    ...DEFAULT_SETTINGS,
+    background: { ...DEFAULT_SETTINGS.background },
+    reminder: { ...DEFAULT_SETTINGS.reminder },
+    search: { ...DEFAULT_SETTINGS.search },
+    demo: state.settings.demo,
+    activeHabitId: state.settings.activeHabitId,
+  })
+  scheduleSave(0)
 }
 
 export function streakOf(habitId: string): number {

@@ -49,6 +49,18 @@ export interface BackgroundSettings {
   dim: number
 }
 
+/** 搜索框样式：对应 Infinity 设置里的「搜索框」一节 */
+export interface SearchBoxSettings {
+  /** 圆角百分比 0 ~ 100，按 24px 上限换算（50% → 12px） */
+  radius: number
+  /** 宽度比例 0.6 ~ 1，相对搜索区最大宽度 */
+  width: number
+  /** 搜索框自身不透明度 0.4 ~ 1，与全局玻璃卡片透明度相乘 */
+  opacity: number
+  /** 是否投影 */
+  shadow: boolean
+}
+
 export interface Settings {
   theme: ThemeMode
   background: BackgroundSettings
@@ -56,6 +68,7 @@ export interface Settings {
   surfaceOpacity: number
   /** 玻璃卡片模糊 px */
   surfaceBlur: number
+  search: SearchBoxSettings
   showClock: boolean
   weekStart: 0 | 1
   searchEngine: string

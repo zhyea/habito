@@ -45,7 +45,7 @@ button {
 }
 
 ::selection {
-  background: rgba(108, 92, 231, 0.24);
+  background: rgba(16, 185, 129, 0.24);
 }
 
 :root {
@@ -58,6 +58,12 @@ button {
   --surface-3: rgba(16, 16, 24, 0.09);
   --surface-raised: rgba(255, 255, 255, 0.94);
 
+  /* 抽屉内的分组卡片：与抽屉底色只差一档，靠边框和微阴影分层 */
+  --card: #ffffff;
+  /* 搜索框独立不透明度，与全局玻璃卡片透明度相乘 */
+  --search-alpha: 1;
+  --search-bg: rgba(255, 255, 255, calc(var(--surface-alpha) * var(--search-alpha)));
+
   --text: #17171c;
   --text-soft: #565664;
   --text-dim: #8b8b99;
@@ -67,8 +73,9 @@ button {
   --track: rgba(16, 16, 24, 0.12);
   --cell-empty: rgba(118, 124, 140, 0.16);
 
-  --accent: #6c5ce7;
-  --accent-soft: rgba(108, 92, 231, 0.12);
+  /* 主色参考 Infinity 品牌绿：浅色模式压深一级保证白底可读 */
+  --accent: #10b981;
+  --accent-soft: rgba(16, 185, 129, 0.13);
 
   --radius-lg: 20px;
   --radius-md: 12px;
@@ -83,6 +90,9 @@ html[data-theme='dark'] {
   --surface-3: rgba(255, 255, 255, 0.1);
   --surface-raised: rgba(38, 38, 46, 0.96);
 
+  --card: rgba(255, 255, 255, 0.045);
+  --search-bg: rgba(22, 22, 27, calc(var(--surface-alpha) * var(--search-alpha)));
+
   --text: #f3f3f7;
   --text-soft: #b8b8c6;
   --text-dim: #83838f;
@@ -92,8 +102,8 @@ html[data-theme='dark'] {
   --track: rgba(255, 255, 255, 0.14);
   --cell-empty: rgba(255, 255, 255, 0.075);
 
-  --accent: #8f7bff;
-  --accent-soft: rgba(143, 123, 255, 0.16);
+  --accent: #34d399;
+  --accent-soft: rgba(52, 211, 153, 0.18);
 
   --shadow-card: 0 30px 70px -26px rgba(0, 0, 0, 0.72), 0 2px 12px rgba(0, 0, 0, 0.4);
   --shadow-float: 0 24px 54px -18px rgba(0, 0, 0, 0.78), 0 2px 10px rgba(0, 0, 0, 0.5);
@@ -155,6 +165,17 @@ html[data-theme='dark'] {
   color: #e5484d;
 }
 
+/* 描边按钮：用在「还原设置」这类不强调但需要可见的动作 */
+.ui-btn.outline {
+  border-color: var(--accent);
+  background: transparent;
+  color: var(--accent);
+}
+
+.ui-btn.outline:hover {
+  background: var(--accent-soft);
+}
+
 .ui-icon {
   display: inline-flex;
   align-items: center;
@@ -208,7 +229,8 @@ html[data-theme='dark'] {
   min-width: 0;
   padding: 0 10px;
   border-radius: 9px;
-  border: 1px solid var(--border);
+  /* 抽屉/卡片都是浅色底，边框要比 --border 更实一档才看得出是输入框 */
+  border: 1px solid var(--border-strong);
   background: var(--surface-2);
   color: var(--text);
   font-size: 13px;
@@ -276,10 +298,11 @@ html[data-theme='dark'] {
   transform: scale(1.12);
 }
 
+/* 胶囊开关：比例参考 Infinity，轨道关闭态用中性灰，开启态跟随主色 */
 .ui-switch {
   position: relative;
-  width: 40px;
-  height: 23px;
+  width: 46px;
+  height: 26px;
   flex: none;
   border-radius: 13px;
   background: var(--track);
@@ -289,10 +312,10 @@ html[data-theme='dark'] {
 .ui-switch::after {
   content: '';
   position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 19px;
-  height: 19px;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
   border-radius: 50%;
   background: #fff;
   box-shadow: 0 1px 3px rgba(18, 18, 40, 0.34);
@@ -304,17 +327,17 @@ html[data-theme='dark'] {
 }
 
 .ui-switch.on::after {
-  transform: translateX(17px);
+  transform: translateX(20px);
 }
 
 /* RTL：开启态滑块朝书写方向（左）移动，关闭态停在右侧 */
 html[dir='rtl'] .ui-switch::after {
   left: auto;
-  right: 2px;
+  right: 3px;
 }
 
 html[dir='rtl'] .ui-switch.on::after {
-  transform: translateX(-17px);
+  transform: translateX(-20px);
 }
 
 @media (prefers-reduced-motion: reduce) {

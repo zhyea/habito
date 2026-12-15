@@ -9,7 +9,15 @@ import { HABIT_COLORS } from '../lib/palette'
 import { minutesToTime, normalizeTime, reminderPoints } from '../lib/reminder'
 import { SEARCH_ENGINES } from '../lib/search'
 import type { Habit, LocalePreference, Records, ThemeMode } from '../types'
-import { MAX_HABITS, addHabit, clearAllRecords, removeHabit, resolvedTheme, state } from '../store/habito'
+import {
+  MAX_HABITS,
+  addHabit,
+  clearAllRecords,
+  removeHabit,
+  resetSettings,
+  resolvedTheme,
+  state,
+} from '../store/habito'
 
 const props = defineProps<{ open: boolean }>()
 const emit = defineEmits<{ (e: 'update:open', value: boolean): void }>()
@@ -44,6 +52,28 @@ const tabs = computed<Array<{ id: SettingsTab; label: string }>>(() => [
 const activeTab = ref<SettingsTab>('appearance')
 const tabList = ref<HTMLElement | null>(null)
 const bodyRef = ref<HTMLElement | null>(null)
+
+/** tab 图标：手写 path，不引外部图标集 */
+const TAB_ICONS: Record<SettingsTab, string[]> = {
+  appearance: [
+    'M12 8.5a3.5 3.5 0 100 7 3.5 3.5 0 000-7',
+    'M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M18.4 5.6L17 7M7 17l-1.4 1.4',
+  ],
+  habits: ['M4.5 5.5h15v13h-15z', 'M8.5 12l2.4 2.4 4.6-4.6'],
+  general: ['M12 4.5a7.5 7.5 0 100 15 7.5 7.5 0 000-15', 'M12 9.5a2.5 2.5 0 100 5 2.5 2.5 0 000-5'],
+  data: [
+    'M4 6c0-1.4 3.6-2.5 8-2.5S20 4.6 20 6v12c0 1.4-3.6 2.5-8 2.5S4 19.4 4 18z',
+    'M4 6c0 1.4 3.6 2.5 8 2.5S20 7.4 20 6M4 12c0 1.4 3.6 2.5 8 2.5S20 13.4 20 12',
+  ],
+}
+
+/** 引擎名跟随界面语言，和搜索框使用同一批 key */
+const engineLabels = computed<Record<string, string>>(() => ({
+  bing: t('search.engine.bing'),
+  baidu: t('search.engine.baidu'),
+  google: t('search.engine.google'),
+  ddg: t('search.engine.ddg'),
+}))
 
 /** 切分类时回到顶部，否则会带着上一个 tab 的滚动位置 */
 watch(activeTab, () => {
@@ -102,6 +132,21 @@ function onSurfaceBlur(event: Event): void {
 
 function onBgDim(event: Event): void {
   bg.dim = Number((event.target as HTMLInputElement).value) / 100
+}
+
+/** 设置里的百分比刻度（60~100 / 40~100）换算回 0.6~1 的比例 */
+function onSearchWidth(event: Event): void {
+  state.settings.search.width = Number((event.target as HTMLInputElement).value) / 100
+}
+
+function onSearchOpacity(event: Event): void {
+  state.settings.search.opacity = Number((event.target as HTMLInputElement).value) / 100
+}
+
+function confirmReset(): void {
+  if (!window.confirm(t('drawer.reset.confirm'))) return
+  resetSettings()
+  flash(t('drawer.reset.done'))
 }
 
 async function onBgFile(event: Event): Promise<void> {
@@ -259,7 +304,18 @@ function reminderPreview(habit: Habit): string {
             @click="activeTab = tab.id"
             @keydown="onTabKey($event, index)"
           >
-            {{ tab.label }}
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path
+                v-for="(d, pathIndex) in TAB_ICONS[tab.id]"
+                :key="pathIndex"
+                :d="d"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+            <span>{{ tab.label }}</span>
           </button>
         </div>
 
@@ -433,6 +489,74 @@ function reminderPreview(habit: Habit): string {
                   :class="{ on: state.settings.weekStart === 1 }"
                   :aria-checked="state.settings.weekStart === 1"
                   @click="state.settings.weekStart = state.settings.weekStart === 1 ? 0 : 1"
+                />
+              </div>
+            </section>
+
+            <section class="sec">
+              <div class="label">{{ t('drawer.searchbox') }}</div>
+
+              <div class="field">
+                <div class="field-head">
+                  <span>{{ t('drawer.searchbox.width') }}</span>
+                  <b>{{ Math.round(state.settings.search.width * 100) }}%</b>
+                </div>
+                <input
+                  class="ui-range"
+                  type="range"
+                  min="60"
+                  max="100"
+                  step="1"
+                  :aria-label="t('drawer.searchbox.width')"
+                  :value="Math.round(state.settings.search.width * 100)"
+                  :style="rangeStyle(state.settings.search.width * 100, 60, 100)"
+                  @input="onSearchWidth"
+                />
+              </div>
+
+              <div class="field">
+                <div class="field-head">
+                  <span>{{ t('drawer.searchbox.radius') }}</span>
+                  <b>{{ state.settings.search.radius }}%</b>
+                </div>
+                <input
+                  v-model.number="state.settings.search.radius"
+                  class="ui-range"
+                  type="range"
+                  min="0"
+                  max="100"
+                  step="1"
+                  :aria-label="t('drawer.searchbox.radius')"
+                  :style="rangeStyle(state.settings.search.radius, 0, 100)"
+                />
+              </div>
+
+              <div class="field">
+                <div class="field-head">
+                  <span>{{ t('drawer.searchbox.opacity') }}</span>
+                  <b>{{ Math.round(state.settings.search.opacity * 100) }}%</b>
+                </div>
+                <input
+                  class="ui-range"
+                  type="range"
+                  min="40"
+                  max="100"
+                  step="1"
+                  :aria-label="t('drawer.searchbox.opacity')"
+                  :value="Math.round(state.settings.search.opacity * 100)"
+                  :style="rangeStyle(state.settings.search.opacity * 100, 40, 100)"
+                  @input="onSearchOpacity"
+                />
+              </div>
+
+              <div class="switch-row">
+                <span>{{ t('drawer.searchbox.shadow') }}</span>
+                <button
+                  class="ui-switch"
+                  role="switch"
+                  :class="{ on: state.settings.search.shadow }"
+                  :aria-checked="state.settings.search.shadow"
+                  @click="state.settings.search.shadow = !state.settings.search.shadow"
                 />
               </div>
             </section>
@@ -617,9 +741,18 @@ function reminderPreview(habit: Habit): string {
           >
             <section class="sec">
               <div class="label">{{ t('drawer.search') }}</div>
-              <select v-model="state.settings.searchEngine" class="ui-input block">
-                <option v-for="engine in SEARCH_ENGINES" :key="engine.id" :value="engine.id">{{ engine.name }}</option>
-              </select>
+              <div class="engine-grid">
+                <button
+                  v-for="engine in SEARCH_ENGINES"
+                  :key="engine.id"
+                  class="engine-opt"
+                  :class="{ on: state.settings.searchEngine === engine.id }"
+                  @click="state.settings.searchEngine = engine.id"
+                >
+                  <i class="logo" :style="{ background: engine.color }">{{ engine.glyph }}</i>
+                  <span>{{ engineLabels[engine.id] ?? engine.name }}</span>
+                </button>
+              </div>
 
               <div class="label">{{ t('drawer.language') }}</div>
               <select v-model="state.settings.locale" class="ui-input block" :aria-label="t('drawer.language')">
@@ -647,6 +780,14 @@ function reminderPreview(habit: Habit): string {
               </div>
               <p v-if="state.settings.demo" class="hint">{{ t('drawer.data.demoHint') }}</p>
               <p v-else class="hint">{{ t('drawer.data.storageHint') }}</p>
+            </section>
+
+            <section class="sec">
+              <div class="label">{{ t('drawer.reset') }}</div>
+              <p class="hint">{{ t('drawer.reset.hint') }}</p>
+              <div class="row end">
+                <button class="ui-btn outline" @click="confirmReset">{{ t('drawer.reset.action') }}</button>
+              </div>
             </section>
           </div>
         </div>
@@ -701,7 +842,7 @@ html[dir='rtl'] .drawer {
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  padding: 20px 18px 8px 22px;
+  padding: 20px 18px 14px 22px;
 }
 
 /* ---------- 分类 tab ---------- */
@@ -709,8 +850,8 @@ html[dir='rtl'] .drawer {
 .tabs {
   display: flex;
   flex: none;
-  gap: 22px;
-  padding: 0 22px;
+  gap: 4px;
+  padding: 0 16px;
   border-bottom: 1px solid var(--border);
   overflow-x: auto;
   scrollbar-width: none;
@@ -720,14 +861,27 @@ html[dir='rtl'] .drawer {
   display: none;
 }
 
+/* 图标在上、文字在下，和 Infinity 顶部 tab 的组织方式一致 */
 .tabs > button {
   position: relative;
-  flex: none;
-  height: 38px;
-  font-size: 12.5px;
+  display: flex;
+  flex: 1;
+  min-width: 68px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 58px;
+  padding: 6px 4px 0;
+  font-size: 11.5px;
   font-weight: 600;
   color: var(--text-dim);
   transition: color 0.16s ease;
+}
+
+.tabs > button svg {
+  width: 19px;
+  height: 19px;
 }
 
 .tabs > button:hover {
@@ -735,17 +889,17 @@ html[dir='rtl'] .drawer {
 }
 
 .tabs > button.on {
-  color: var(--text);
+  color: var(--accent);
 }
 
 /* 键盘聚焦时才出现，鼠标点击不留框 */
 .tabs > button:focus-visible {
   outline: 2px solid var(--accent);
-  outline-offset: 2px;
-  border-radius: 8px;
+  outline-offset: -2px;
+  border-radius: 10px;
 }
 
-/* 选中项下划线；用 inset-inline 铺满按钮，RTL 下自动跟随 */
+/* 选中项用整宽下划线，与 Infinity 的 tab 一致 */
 .tabs > button::after {
   content: '';
   position: absolute;
@@ -779,7 +933,7 @@ h2 {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 6px 22px 18px;
+  padding: 10px 18px 18px;
   scrollbar-width: thin;
 }
 
@@ -792,13 +946,19 @@ h2 {
   border-radius: 4px;
 }
 
-.sec {
-  padding: 16px 0;
-  border-bottom: 1px solid var(--border);
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 
-.sec:last-of-type {
-  border-bottom: 0;
+/* 分组卡片：白卡 + 浅边框 + 微阴影，区分层次靠边框而不是分割线 */
+.sec {
+  padding: 14px 14px 4px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  box-shadow: 0 1px 2px rgba(18, 18, 40, 0.05);
 }
 
 .label {
@@ -806,15 +966,14 @@ h2 {
   align-items: center;
   gap: 6px;
   margin-bottom: 9px;
-  font-size: 11.5px;
+  font-size: 13px;
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--text-dim);
+  letter-spacing: 0;
+  color: var(--text);
 }
 
 .label:not(:first-child) {
-  margin-top: 16px;
+  margin-top: 18px;
 }
 
 .badge {
@@ -883,6 +1042,10 @@ h2 {
   flex-wrap: wrap;
 }
 
+.row.end {
+  justify-content: flex-end;
+}
+
 .row:first-child {
   margin-top: 0;
 }
@@ -906,22 +1069,23 @@ h2 {
 }
 
 .field {
-  margin-top: 13px;
+  margin-top: 15px;
 }
 
 .field-head {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  margin-bottom: 7px;
+  margin-bottom: 9px;
   font-size: 12.5px;
   color: var(--text-soft);
 }
 
+/* 数值用主色，和 Infinity 的滑块读数一致 */
 .field-head b {
   font-weight: 600;
-  font-size: 11.5px;
-  color: var(--text-dim);
+  font-size: 12px;
+  color: var(--accent);
   font-variant-numeric: tabular-nums;
 }
 
@@ -930,8 +1094,63 @@ h2 {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 7px 0;
+  min-height: 42px;
+  padding: 0;
   font-size: 13px;
+  color: var(--text-soft);
+}
+
+/* ---------- 引擎选择（与搜索框引擎条同源） ---------- */
+
+.engine-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+
+.engine-opt {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 4px 8px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  color: var(--text-soft);
+  font-size: 11.5px;
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.engine-opt:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.engine-opt.on {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.engine-opt > span {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.logo {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  flex: none;
+  border-radius: 8px;
+  color: #fff;
+  font-size: 13px;
+  font-style: normal;
+  font-weight: 700;
+  line-height: 1;
 }
 
 .habits {

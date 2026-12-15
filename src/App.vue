@@ -65,6 +65,11 @@ watchEffect(() => {
   root.style.setProperty('--surface-alpha', String(state.settings.surfaceOpacity))
   root.style.setProperty('--surface-blur', `${state.settings.surfaceBlur}px`)
   root.style.setProperty('--bg-blur', `${state.settings.background.blur}px`)
+  // 搜索框样式三项：圆角 / 宽度比例 / 独立不透明度
+  // 圆角设置存的是百分比（0~100），按 24px 上限换算成实际半径：50% → 12px
+  root.style.setProperty('--search-radius', `${((state.settings.search.radius / 100) * 24).toFixed(2)}px`)
+  root.style.setProperty('--search-scale', String(state.settings.search.width))
+  root.style.setProperty('--search-alpha', String(state.settings.search.opacity))
 })
 
 function onSearch(query: string): void {
@@ -323,10 +328,13 @@ function toggleShare(): void {
   margin-bottom: 14px;
 }
 
+/* 整页模式下搜索框的基准宽度收窄，宽度比例仍由 --search-scale 控制 */
+.page.is-full :deep(.search-wrap) {
+  --search-max: 520px;
+}
+
 .page.is-full :deep(.search) {
   height: 46px;
-  width: min(520px, 100%);
-  border-radius: 14px;
 }
 
 .page.is-full :deep(.search .input) {
