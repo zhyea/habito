@@ -19,7 +19,17 @@ export const DEFAULT_SETTINGS: Settings = {
   },
   surfaceOpacity: 0.72,
   surfaceBlur: 20,
-  search: { radius: 50, width: 0.9, opacity: 0.64, shadow: true },
+  search: {
+    radius: 50,
+    width: 0.9,
+    opacity: 0.64,
+    shadow: true,
+    // 四项行为开关，默认值对齐参考图（类别与按钮默认隐藏）
+    hidden: false,
+    keepQuery: false,
+    hideCategories: true,
+    hideSubmit: true,
+  },
   showClock: true,
   weekStart: 1,
   searchEngine: 'bing',
@@ -142,8 +152,14 @@ function clampSearchStyle(input: SearchBoxSettings): SearchBoxSettings {
     radius: Number.isFinite(radius) ? Math.min(100, Math.max(0, radius)) : DEFAULT_SETTINGS.search.radius,
     width: Number.isFinite(width) ? Math.min(1, Math.max(0.6, width)) : DEFAULT_SETTINGS.search.width,
     opacity: Number.isFinite(opacity) ? Math.min(1, Math.max(0.4, opacity)) : DEFAULT_SETTINGS.search.opacity,
-    // 只有显式 false 才关闭投影，缺失时保持默认开启
-    shadow: input.shadow !== false,
+    // 布尔项缺失时用默认值，不能靠 !== false（会把默认 true 的项误关掉）
+    shadow: typeof input.shadow === 'boolean' ? input.shadow : DEFAULT_SETTINGS.search.shadow,
+    hidden: typeof input.hidden === 'boolean' ? input.hidden : DEFAULT_SETTINGS.search.hidden,
+    keepQuery: typeof input.keepQuery === 'boolean' ? input.keepQuery : DEFAULT_SETTINGS.search.keepQuery,
+    hideCategories: typeof input.hideCategories === 'boolean'
+      ? input.hideCategories
+      : DEFAULT_SETTINGS.search.hideCategories,
+    hideSubmit: typeof input.hideSubmit === 'boolean' ? input.hideSubmit : DEFAULT_SETTINGS.search.hideSubmit,
   }
 }
 

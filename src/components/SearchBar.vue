@@ -1,10 +1,13 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { t } from '../i18n'
 import { SEARCH_ENGINES } from '../lib/search'
-import { state } from '../store/habito'
+import { loaded, state } from '../store/habito'
 
 const emit = defineEmits<{ (e: 'submit', query: string): void }>()
+
+/** 「保留搜索框内容」用 sessionStorage：标签页关闭即清，后退/刷新仍能恢复 */
+const QUERY_KEY = 'habito:search-query'
 
 const wrap = ref<HTMLElement | null>(null)
 const input = ref<HTMLInputElement | null>(null)
@@ -12,6 +15,25 @@ const query = ref('')
 const focused = ref(false)
 /** 引擎选择条展开状态：默认收起，避免空白标签页一上来就有浮层 */
 const panelOpen = ref(false)
+
+/** 隐藏类别后引擎条必须同步收起，否则焦点光圈会一直亮着 */
+const panelVisible = computed(() => panelOpen.value && !state.settings.search.hideCategories)
+
+/** initHabito 是异步的，存档就绪后再恢复一次输入内容 */
+let queryRestored = false
+watch(
+  () => [loaded.value, state.settings.search.keepQuery] as const,
+  ([isLoaded, keep]) => {
+    if (!isLoaded || !keep || queryRestored) return
+    queryRestored = true
+    try {
+      query.value = sessionStorage.getItem(QUERY_KEY) ?? ''
+    } catch {
+      /* 隐私模式可能禁用 sessionStorage */
+    }
+  },
+  { immediate: true },
+)
 
 const engineLabels = computed<Record<string, string>>(() => ({
   bing: t('search.engine.bing'),
@@ -27,8 +49,15 @@ const currentEngine = computed(
 function submit(): void {
   const text = query.value.trim()
   if (!text) return
+  const keep = state.settings.search.keepQuery
+  try {
+    if (keep) sessionStorage.setItem(QUERY_KEY, text)
+    else sessionStorage.removeItem(QUERY_KEY)
+  } catch {
+    /* 隐私模式可能禁用 sessionStorage，不影响本次搜索 */
+  }
   emit('submit', text)
-  query.value = ''
+  if (!keep) query.value = ''
 }
 
 function focus(): void {
@@ -38,6 +67,12 @@ function focus(): void {
 
 function clearQuery(): void {
   query.value = ''
+  // 主动清空要把持久副本一起删掉，否则刷新后旧内容又回来
+  try {
+    sessionStorage.removeItem(QUERY_KEY)
+  } catch {
+    /* 隐私模式可能禁用 sessionStorage */
+  }
   focus()
 }
 
@@ -49,7 +84,7 @@ function pickEngine(id: string): void {
 
 /** 面板开着时 Esc 只收起面板；没开则不拦截，交给整页的 Esc 逻辑 */
 function onEscape(event: KeyboardEvent): void {
-  if (!panelOpen.value) return
+  if (!panelVisible.value) return
   event.stopPropagation()
   panelOpen.value = false
   focus()
@@ -57,7 +92,7 @@ function onEscape(event: KeyboardEvent): void {
 
 /** 点击搜索框以外的区域收起引擎条 */
 function onPointerDown(event: PointerEvent): void {
-  if (!panelOpen.value) return
+  if (!panelVisible.value) return
   if (wrap.value?.contains(event.target as Node)) return
   panelOpen.value = false
 }
@@ -72,17 +107,18 @@ defineExpose({ focus })
   <div ref="wrap" class="search-wrap">
     <form
       class="search"
-      :class="{ focused, open: panelOpen, 'no-shadow': !state.settings.search.shadow }"
+      :class="{ focused, open: panelVisible, 'no-shadow': !state.settings.search.shadow }"
       role="search"
       @submit.prevent="submit"
       @keydown.esc="onEscape"
     >
       <button
+        v-if="!state.settings.search.hideCategories"
         class="engine-btn"
         type="button"
         :aria-label="t('search.engine')"
         aria-haspopup="listbox"
-        :aria-expanded="panelOpen"
+        :aria-expanded="panelVisible"
         @click="panelOpen = !panelOpen"
       >
         <i class="logo" :style="{ background: currentEngine.color }">{{ currentEngine.glyph }}</i>
@@ -111,7 +147,13 @@ defineExpose({ focus })
         </svg>
       </button>
 
-      <button class="submit" type="submit" :aria-label="t('search.submit')">
+      <!-- 用 v-show 而非 v-if：保留 DOM 里的 submit 按钮，隐藏后 Enter 仍能提交表单 -->
+      <button
+        v-show="!state.settings.search.hideSubmit"
+        class="submit"
+        type="submit"
+        :aria-label="t('search.submit')"
+      >
         <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
           <circle cx="10.5" cy="10.5" r="6.2" stroke="currentColor" stroke-width="1.9" />
           <path d="M15.3 15.3 20 20" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" />
@@ -120,7 +162,7 @@ defineExpose({ focus })
     </form>
 
     <Transition name="pop">
-      <div v-if="panelOpen" class="engines" role="listbox" :aria-label="t('search.engine')">
+      <div v-if="panelVisible" class="engines" role="listbox" :aria-label="t('search.engine')">
         <button
           v-for="engine in SEARCH_ENGINES"
           :key="engine.id"

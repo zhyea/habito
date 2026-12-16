@@ -496,6 +496,50 @@ function reminderPreview(habit: Habit): string {
             <section class="sec">
               <div class="label">{{ t('drawer.searchbox') }}</div>
 
+              <div class="switch-row">
+                <span>{{ t('drawer.searchbox.hidden') }}</span>
+                <button
+                  class="ui-switch"
+                  role="switch"
+                  :class="{ on: state.settings.search.hidden }"
+                  :aria-checked="state.settings.search.hidden"
+                  @click="state.settings.search.hidden = !state.settings.search.hidden"
+                />
+              </div>
+
+              <div class="switch-row">
+                <span>{{ t('drawer.searchbox.keepQuery') }}</span>
+                <button
+                  class="ui-switch"
+                  role="switch"
+                  :class="{ on: state.settings.search.keepQuery }"
+                  :aria-checked="state.settings.search.keepQuery"
+                  @click="state.settings.search.keepQuery = !state.settings.search.keepQuery"
+                />
+              </div>
+
+              <div class="switch-row">
+                <span>{{ t('drawer.searchbox.hideCategories') }}</span>
+                <button
+                  class="ui-switch"
+                  role="switch"
+                  :class="{ on: state.settings.search.hideCategories }"
+                  :aria-checked="state.settings.search.hideCategories"
+                  @click="state.settings.search.hideCategories = !state.settings.search.hideCategories"
+                />
+              </div>
+
+              <div class="switch-row">
+                <span>{{ t('drawer.searchbox.hideSubmit') }}</span>
+                <button
+                  class="ui-switch"
+                  role="switch"
+                  :class="{ on: state.settings.search.hideSubmit }"
+                  :aria-checked="state.settings.search.hideSubmit"
+                  @click="state.settings.search.hideSubmit = !state.settings.search.hideSubmit"
+                />
+              </div>
+
               <div class="field">
                 <div class="field-head">
                   <span>{{ t('drawer.searchbox.width') }}</span>

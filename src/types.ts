@@ -59,6 +59,14 @@ export interface SearchBoxSettings {
   opacity: number
   /** 是否投影 */
   shadow: boolean
+  /** 隐藏整个搜索框（只能从设置抽屉恢复） */
+  hidden: boolean
+  /** 提交后保留输入内容 */
+  keepQuery: boolean
+  /** 隐藏引擎按钮与引擎选择条，只能用当前引擎 */
+  hideCategories: boolean
+  /** 隐藏右侧提交按钮，Enter 仍可提交 */
+  hideSubmit: boolean
 }
 
 export interface Settings {

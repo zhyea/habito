@@ -112,11 +112,11 @@ function onKeydown(event: KeyboardEvent): void {
       target.tagName === 'SELECT' ||
       target.isContentEditable)
 
-  if (typing || drawerOpen.value || shareOpen.value) return
+  if (typing || drawerOpen.value || shareOpen.value || state.settings.search.hidden) return
 
   const isSlash = event.key === '/'
   const isCommandK = (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k'
-  if (isSlash || isCommandK) {
+  if ((isSlash || isCommandK) && !state.settings.search.hidden) {
     event.preventDefault()
     searchRef.value?.focus()
   }
@@ -198,7 +198,7 @@ function toggleShare(): void {
     </div>
 
     <main class="stage">
-      <section class="top">
+      <section v-if="!state.settings.search.hidden" class="top">
         <SearchBar ref="searchRef" @submit="onSearch" />
       </section>
 
