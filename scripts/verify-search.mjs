@@ -1,0 +1,138 @@
+/**
+ * 搜索引擎图标与自定义引擎的断言：把纯函数打成 ESM 再 import。
+ * 不碰 DOM、不发网络请求——只保证引擎解析、favicon 地址、存档清洗算得对。
+ * 用法：npm run verify
+ */
+import { build } from 'esbuild'
+import { mkdirSync, rmSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const CACHE = resolve(ROOT, 'node_modules/.cache/habito-verify-search')
+
+const failures = []
+const checks = []
+
+function check(name, condition, detail = '') {
+  checks.push({ name, ok: !!condition, detail })
+  if (!condition) failures.push(`${name}${detail ? ` → ${detail}` : ''}`)
+}
+
+mkdirSync(CACHE, { recursive: true })
+
+async function load(entry, outfile) {
+  const out = resolve(CACHE, outfile)
+  await build({
+    entryPoints: [resolve(ROOT, entry)],
+    bundle: true,
+    format: 'esm',
+    platform: 'neutral',
+    outfile: out,
+    logLevel: 'silent',
+  })
+  return import(`${pathToFileURL(out).href}?t=${Date.now()}`)
+}
+
+const {
+  MAX_CUSTOM_ENGINES,
+  SEARCH_ENGINES,
+  allEngines,
+  buildTarget,
+  faviconFor,
+  hasManualIcon,
+  normalizeCustomEngine,
+  normalizeCustomEngines,
+} = await load('src/lib/search.ts', 'search.mjs')
+
+/* ---- 引擎列表 ---- */
+check('内置 4 个引擎', SEARCH_ENGINES.length === 4, String(SEARCH_ENGINES.length))
+check('内置引擎 id 唯一', new Set(SEARCH_ENGINES.map(e => e.id)).size === 4)
+
+const custom = normalizeCustomEngine({ name: 'DuckDuckGo Lite', url: 'https://lite.duckduckgo.com/lite/?q=%s' })
+check('合法自定义引擎能建出来', !!custom && custom.custom === true, JSON.stringify(custom))
+check('自定义引擎 id 带 custom 前缀', custom?.id.startsWith('custom-') === true, custom?.id)
+check('自定义引擎 glyph 取名称首字', custom?.glyph === 'D', custom?.glyph)
+
+const withCustom = allEngines([custom])
+check('列表 = 内置 + 自定义', withCustom.length === 5 && withCustom[4] === custom, String(withCustom.length))
+check('内置列表不被自定义污染', SEARCH_ENGINES.length === 4 && allEngines().length === 4)
+
+/* ---- 图标地址 ---- */
+check('Bing favicon 按域名生成', faviconFor(SEARCH_ENGINES[0]) === 'https://www.bing.com/favicon.ico', faviconFor(SEARCH_ENGINES[0]))
+check('百度 favicon 按域名生成', faviconFor(SEARCH_ENGINES[1]) === 'https://www.baidu.com/favicon.ico', faviconFor(SEARCH_ENGINES[1]))
+check('自定义引擎 favicon 按搜索域名生成', faviconFor(custom) === 'https://lite.duckduckgo.com/favicon.ico', faviconFor(custom))
+check('显式 icon 优先于域名推导', faviconFor({ ...custom, icon: 'https://example.com/logo.svg' }) === 'https://example.com/logo.svg')
+check('非 http(s) 地址不给图标', faviconFor({ ...custom, url: 'javascript:alert(1)?q=%s' }) === '')
+
+/* ---- 搜索目标 ---- */
+check('内置引擎用参数拼接', buildTarget('hello world', 'bing') === 'https://www.bing.com/search?q=hello%20world', buildTarget('hello world', 'bing'))
+check('自定义引擎用 %s 替换', buildTarget('hello world', custom.id, [custom]) === 'https://lite.duckduckgo.com/lite/?q=hello%20world', buildTarget('hello world', custom.id, [custom]))
+check('多个 %s 全部替换', buildTarget('a b', 'x', [{ ...custom, id: 'x', url: 'https://e.test/?a=%s&b=%s' }]) === 'https://e.test/?a=a%20b&b=a%20b')
+check('未知引擎回落到默认', buildTarget('x', 'missing', [custom]) === 'https://www.bing.com/search?q=x')
+check('完整 URL 直接跳转', buildTarget('https://example.com/a?b=1', custom.id, [custom]) === 'https://example.com/a?b=1')
+check('域名直接补全 https', buildTarget('example.com/path', custom.id, [custom]) === 'https://example.com/path')
+check('空输入不给目标', buildTarget('  ', 'bing') === '')
+
+/* ---- 自定义引擎校验 ---- */
+check('缺 %s 被拒', normalizeCustomEngine({ name: 'X', url: 'https://x.test/?q=' }) === null)
+check('非 http(s) 被拒', normalizeCustomEngine({ name: 'X', url: 'javascript:alert(1)?q=%s' }) === null)
+check('空名称被拒', normalizeCustomEngine({ name: '  ', url: 'https://x.test/?q=%s' }) === null)
+check('畸形地址被拒', normalizeCustomEngine({ name: 'X', url: 'not a url %s' }) === null)
+check('重名被拒', normalizeCustomEngine({ name: 'DuckDuckGo Lite', url: 'https://other.test/?q=%s' }, [custom]) === null)
+check('重复地址被拒', normalizeCustomEngine({ name: 'Other', url: 'https://lite.duckduckgo.com/lite/?q=%s' }, [custom]) === null)
+check('名称截断到 16 字', normalizeCustomEngine({ name: '一二三四五六七八九十一二三四五六七八', url: 'https://x.test/?q=%s' })?.name.length === 16)
+
+/* ---- 手动图标（手动优先 → favicon → 首字） ---- */
+const manual = normalizeCustomEngine({
+  name: '我的引擎',
+  url: 'https://my.test/search?q=%s',
+  iconText: '我',
+  iconFontSize: 42,
+  iconColor: '#ff5500',
+})
+check('手动图标被保留', manual.iconText === '我' && manual.iconColor === '#ff5500' && manual.iconFontSize === 42, JSON.stringify(manual))
+check('手动图标优先于 favicon', hasManualIcon(manual))
+check('纯颜色也算手动图标', hasManualIcon({ ...custom, iconColor: '#ff5500', iconText: '' }))
+check('纯文字也算手动图标', hasManualIcon({ ...custom, iconText: 'X', iconColor: '' }))
+check('未设置时走自动 favicon', !hasManualIcon(custom) && hasManualIcon({ ...custom, iconText: ' ' }) === false)
+check('图标文字截断到 2 字', normalizeCustomEngine({ name: 'X', url: 'https://x.test/?q=%s', iconText: '一二三四' })?.iconText === '一二')
+check('字号下界 12', normalizeCustomEngine({ name: 'X', url: 'https://x.test/?q=%s', iconFontSize: 5 })?.iconFontSize === 12)
+check('字号上界 48', normalizeCustomEngine({ name: 'X', url: 'https://x.test/?q=%s', iconFontSize: 100 })?.iconFontSize === 48)
+check('非法字号回落 30', normalizeCustomEngine({ name: 'X', url: 'https://x.test/?q=%s', iconFontSize: 'oops' })?.iconFontSize === 30)
+check('非法颜色被丢弃', normalizeCustomEngine({ name: 'X', url: 'https://x.test/?q=%s', iconColor: 'red' })?.iconColor === undefined)
+
+/* ---- 存档清洗 ---- */
+const saved = normalizeCustomEngines([
+  { id: 'custom-a', name: 'A', url: 'https://a.test/?q=%s', color: '#12b886', glyph: 'A', iconText: 'A', iconFontSize: 36, iconColor: '#ff0000' },
+  { id: 'custom-b', name: 'B', url: 'https://b.test/?q=%s' },
+  { id: 'custom-a', name: 'A2', url: 'https://a2.test/?q=%s' }, // id 重复
+  { id: 'custom-c', name: 'C', url: 'https://c.test/?q=' }, // 缺 %s
+  null,
+  'oops',
+])
+check('存档清洗丢弃非法项', saved.length === 2, JSON.stringify(saved))
+check('存档保留已存 id / color / glyph', saved[0].id === 'custom-a' && saved[0].color === '#12b886' && saved[0].glyph === 'A', JSON.stringify(saved[0]))
+check('存档保留手动图标设置', saved[0].iconText === 'A' && saved[0].iconColor === '#ff0000' && saved[0].iconFontSize === 36, JSON.stringify(saved[0]))
+check('存档为脏数组时返回空', normalizeCustomEngines({ 0: { name: 'A', url: 'https://a.test/?q=%s' } }).length === 0)
+check('存档为 undefined 时返回空', normalizeCustomEngines(undefined).length === 0)
+
+const many = Array.from({ length: MAX_CUSTOM_ENGINES + 5 }, (_, i) => ({
+  name: `E${i}`,
+  url: `https://e${i}.test/?q=%s`,
+}))
+check('存档最多保留 12 个', normalizeCustomEngines(many).length === MAX_CUSTOM_ENGINES)
+
+rmSync(CACHE, { recursive: true, force: true })
+
+const width = Math.max(...checks.map(item => item.name.length))
+checks.forEach(item => {
+  console.log(`${item.ok ? 'PASS' : 'FAIL'}  ${item.name.padEnd(width)}  ${item.detail}`)
+})
+console.log(`\n${checks.filter(c => c.ok).length}/${checks.length} 项通过`)
+
+if (failures.length) {
+  console.error('\n失败项：')
+  failures.forEach(item => console.error(`  - ${item}`))
+  process.exit(1)
+}

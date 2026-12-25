@@ -9,7 +9,7 @@
     "preview": "vite preview --port 5199 --strictPort",
     "typecheck": "vue-tsc --noEmit",
     "build": "vue-tsc --noEmit && vite build && vite build -c vite.background.config.ts",
-    "verify": "node scripts/verify-dist.mjs && node scripts/verify-reminder.mjs && node scripts/verify-background.mjs && node scripts/verify-storage.mjs && node scripts/verify-share.mjs",
+    "verify": "node scripts/verify-dist.mjs && node scripts/verify-reminder.mjs && node scripts/verify-background.mjs && node scripts/verify-storage.mjs && node scripts/verify-share.mjs && node scripts/verify-search.mjs && node scripts/verify-engine-icons.mjs",
     "icons": "node scripts/gen-icons.mjs"
   },
   "dependencies": {

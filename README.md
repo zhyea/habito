@@ -1,7 +1,7 @@
 # Habito · 习惯新标签页
 
 把 Chrome 新标签页变成一张习惯热力图：搜索、打卡、可视化一步到位。
-TypeScript + Vue 3 + Vite，Manifest V3，无后端、无网络请求，数据只存在本机。
+TypeScript + Vue 3 + Vite，Manifest V3，无后端；搜索引擎图标只在首次抓取时联网，之后读本地缓存，数据只存在本机。
 
 ![紧凑热力图](docs/preview-compact.png)
 
@@ -11,7 +11,7 @@ TypeScript + Vue 3 + Vite，Manifest V3，无后端、无网络请求，数据�
 | --- | --- |
 | 独占新标签页 | `chrome_url_overrides.newtab` 接管 `Ctrl/Cmd + T` |
 | 右侧配置抽屉 | 模式、布局、背景、卡片外观、搜索、语言、习惯、数据，一屏可调 |
-| 顶部搜索框 | 可在抽屉切换 Bing / 百度 / Google / DuckDuckGo；输入域名或完整 URL 直接跳转 |
+| 顶部搜索框 | 可切换 Bing / 百度 / Google / DuckDuckGo，也能从引擎条「+ 添加」打开独立面板新增引擎；图标优先级为手动设置（文字/字号/颜色）→ 已缓存的站点 favicon → 名称首字；favicon 抓到一次就存本地，不再实时联网；输入域名或完整 URL 直接跳转 |
 | GitHub 风格热力图 | 最近 53 周 × 7 天，月份轴、星期轴、悬浮详情、点击补记 |
 | 每习惯独立配色 | 颜色深浅表示当天迭代次数（以「次/天」目标归一化为 4 档），多习惯按次数权重混色 |
 | 整页日历模式 | 近 12 个月月历铺满整页，日期数字 + 热力底色，6 列自适应 |
@@ -71,7 +71,7 @@ npm run dev        # 浏览器预览（chrome.storage 不可用，自动回落�
 npm run preview    # 预览构建产物 dist/（http://localhost:5199）
 npm run typecheck  # vue-tsc --noEmit
 npm run build      # 类型检查 + 界面构建 + 后台构建 → dist/
-npm run verify     # 107 项契约与行为断言：产物契约 22 + 提醒逻辑 26 + 后台冒烟 15 + 存储 22 + 分享统计 22
+npm run verify     # 161 项契约与行为断言：产物契约 23 + 提醒逻辑 26 + 后台冒烟 15 + 存储 22 + 分享统计 22 + 搜索引擎 42 + 图标缓存 11
 npm run icons      # 重新生成 public/icons 下的 PNG 图标
 ```
 
@@ -84,6 +84,13 @@ npm run icons      # 重新生成 public/icons 下的 PNG 图标
 
 > 更新代码后重新 `npm run build`，在扩展页点一次刷新按钮。
 > 注意：Chrome 137+ 已不再支持命令行 `--load-extension`，只能通过扩展页手动加载。
+> 安装时会提示「读取所有网站数据」：manifest 声明了 `<all_urls>` host_permissions，仅用于首次抓取 favicon；抓到后存本地，后续不再联网。
+
+## 自定义搜索引擎
+
+引擎条末尾的「+ 添加」（或抽屉「通用 · 搜索引擎」里的同名按钮）打开添加面板：填名称与搜索地址，地址用 `%s` 标记关键词位置，例如 `https://example.com/search?q=%s`。图标分「默认 / 自定义」两栏——默认栏可选 8 款预设或「自动获取」；自定义栏可调图标文字、字号、颜色，实时预览。优先级是手动图标 → 已缓存的站点 favicon → 名称首字，最多 12 个，可随时删除。
+
+自动获取的 favicon 只抓一次：转成 data URL 写入 `chrome.storage.local`（键 `habito:engine-icons:v1`），之后所有引擎条、搜索框、设置抽屉都读这份缓存，不再发网络请求。同一 URL 的并发挂载共用一次抓取；抓失败的记录保留 24 小时，期间不会反复重试。
 
 ## 交互速查
 
@@ -119,7 +126,9 @@ src/
   App.vue                   页面骨架、背景层、快捷键、视图切换
   background.ts             MV3 后台：每分钟 tick、发通知、通知按钮 +1
   components/
-    SearchBar.vue           顶部搜索（引擎可选）
+    SearchBar.vue           顶部搜索（引擎可选，图标自动获取）
+    EngineIcon.vue          引擎图标：手动图标 → favicon → 名称首字
+    AddEnginePanel.vue      添加搜索引擎面板（默认 / 自定义图标）
     ContributionGraph.vue   紧凑热力图（53 周，月份轴随宽度对齐）
     MonthCalendar.vue       整页月历（12 个月，6 列自适应）
     HabitChips.vue          习惯胶囊：筛选 + 今日 +1
@@ -140,7 +149,8 @@ src/
     reminder.ts             提醒判定纯函数（时刻表、提前量、作息时段、未达标）
     bumps.ts                通知按钮 +1 的增量桶读写
     storage.ts              chrome.storage.local（含 localStorage 回落）
-    search.ts               搜索引擎与 URL 识别
+    search.ts               搜索引擎、favicon 地址推导、自定义引擎校验与 URL 识别
+    engine-icons.ts         favicon 抓取转 data URL + 本地缓存（含失败负缓存）
     image.ts                本地背景图缩放压缩
     share.ts                分享统计口径（区间、活跃天数、最长连续）
     share-card.ts           2160×1080 卡片 Canvas 渲染与 PNG 导出
@@ -152,6 +162,8 @@ scripts/
   verify-reminder.mjs       提醒判定纯逻辑断言（26 项）
   verify-background.mjs     mock chrome 真跑 background.js 的冒烟（15 项）
   verify-share.mjs          分享统计纯逻辑断言（22 项）
+  verify-search.mjs         搜索引擎 / 图标 / 自定义引擎断言（42 项）
+  verify-engine-icons.mjs   图标缓存行为断言（11 项：抓一次、不重复请求、落盘命中）
 vite.background.config.ts   后台单文件构建（inlineDynamicImports）
 public/manifest.json        MV3 清单
 ```

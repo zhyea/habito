@@ -3,6 +3,7 @@ import type { Habit, HabitoState, Records, SearchBoxSettings, Settings } from '.
 import { addDays, toKey } from '../lib/date'
 import { applyBumps, BUMPS_KEY, type Bumps, emptyBumps, readBumps, writeBumps } from '../lib/bumps'
 import { DEFAULT_REMINDER, defaultHabitReminder, normalizeTime } from '../lib/reminder'
+import { allEngines, normalizeCustomEngines } from '../lib/search'
 import { loadState, reviveArray, saveState } from '../lib/storage'
 
 export const MAX_HABITS = 8
@@ -33,6 +34,7 @@ export const DEFAULT_SETTINGS: Settings = {
   showClock: true,
   weekStart: 1,
   searchEngine: 'bing',
+  customEngines: [],
   locale: 'auto',
   reminder: { ...DEFAULT_REMINDER },
   activeHabitId: null,
@@ -54,6 +56,7 @@ export const state = reactive<HabitoState>({
     background: { ...DEFAULT_SETTINGS.background },
     reminder: { ...DEFAULT_SETTINGS.reminder },
     search: { ...DEFAULT_SETTINGS.search },
+    customEngines: [],
   },
 })
 
@@ -171,12 +174,20 @@ function applySettings(next: Settings): void {
   Object.assign(state.settings.background, next.background)
   Object.assign(state.settings.reminder, next.reminder)
   Object.assign(state.settings.search, clampSearchStyle({ ...DEFAULT_SETTINGS.search, ...next.search }))
+  // 就地替换数组内容，保持引用；旧存档里可能是数字键对象或脏数据
+  const customEngines = normalizeCustomEngines(next.customEngines)
+  state.settings.customEngines.splice(0, state.settings.customEngines.length, ...customEngines)
   Object.assign(state.settings, {
     ...next,
     background: state.settings.background,
     reminder: state.settings.reminder,
     search: state.settings.search,
+    customEngines: state.settings.customEngines,
   })
+  // 存档指向已删除的引擎时回落到默认，不能留一个查不到的 id
+  if (!allEngines(state.settings.customEngines).some(engine => engine.id === state.settings.searchEngine)) {
+    state.settings.searchEngine = DEFAULT_SETTINGS.searchEngine
+  }
 }
 
 /** 老数据补 reminder 字段，并把非法时刻过滤掉 */

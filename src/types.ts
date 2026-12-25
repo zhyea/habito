@@ -1,3 +1,5 @@
+import type { SearchEngine } from './lib/search'
+
 /** 单个习惯的提醒配置：固定时刻表 + 提前量 */
 export interface HabitReminder {
   enabled: boolean
@@ -80,6 +82,8 @@ export interface Settings {
   showClock: boolean
   weekStart: 0 | 1
   searchEngine: string
+  /** 用户自定义的搜索引擎，按添加顺序展示；图标按域名自动获取 */
+  customEngines: SearchEngine[]
   locale: LocalePreference
   reminder: ReminderSettings
   activeHabitId: string | null

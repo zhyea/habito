@@ -67,6 +67,9 @@ if (existsSync(DIST)) {
       check('声明 alarms 权限', perms.includes('alarms'), perms.join(','))
       check('声明 notifications 权限', perms.includes('notifications'), perms.join(','))
 
+      const hosts = manifest.host_permissions ?? []
+      check('声明图标抓取所需 host_permissions', hosts.includes('<all_urls>'), hosts.join(','))
+
       /* ---- 后台 service worker ---- */
 
       const workerRel = manifest.background?.service_worker

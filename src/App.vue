@@ -4,6 +4,7 @@ import ClockPanel from './components/ClockPanel.vue'
 import ContributionGraph from './components/ContributionGraph.vue'
 import DayPopover from './components/DayPopover.vue'
 import MonthCalendar from './components/MonthCalendar.vue'
+import AddEnginePanel from './components/AddEnginePanel.vue'
 import SearchBar from './components/SearchBar.vue'
 import SettingsDrawer from './components/SettingsDrawer.vue'
 import ShareMenu from './components/ShareMenu.vue'
@@ -13,6 +14,7 @@ import { isRtl, locale, t } from './i18n'
 import { initHabito, loaded, resolvedTheme, state } from './store/habito'
 
 const drawerOpen = ref(false)
+const addEngineOpen = ref(false)
 const shareOpen = ref(false)
 const pick = ref<{ dateKey: string; rect: DOMRect } | null>(null)
 const searchRef = ref<InstanceType<typeof SearchBar> | null>(null)
@@ -73,7 +75,7 @@ watchEffect(() => {
 })
 
 function onSearch(query: string): void {
-  const target = buildTarget(query, state.settings.searchEngine)
+  const target = buildTarget(query, state.settings.searchEngine, state.settings.customEngines)
   if (target) window.location.href = target
 }
 
@@ -88,6 +90,10 @@ function toggleFull(): void {
 
 function onKeydown(event: KeyboardEvent): void {
   if (event.key === 'Escape') {
+    if (addEngineOpen.value) {
+      addEngineOpen.value = false
+      return
+    }
     if (pick.value) {
       pick.value = null
       return
@@ -134,11 +140,13 @@ onBeforeUnmount(() => {
 
 /** 设置抽屉与分享菜单互斥：两者都是浮层，同时开着会互相遮挡 */
 function openSettings(): void {
+  addEngineOpen.value = false
   shareOpen.value = false
   drawerOpen.value = true
 }
 
 function toggleShare(): void {
+  addEngineOpen.value = false
   drawerOpen.value = false
   shareOpen.value = !shareOpen.value
 }
@@ -199,7 +207,7 @@ function toggleShare(): void {
 
     <main class="stage">
       <section v-if="!state.settings.search.hidden" class="top">
-        <SearchBar ref="searchRef" @submit="onSearch" />
+        <SearchBar ref="searchRef" @submit="onSearch" @add-engine="addEngineOpen = true" />
       </section>
 
       <ContributionGraph v-if="loaded && !full" @pick="onPick" />
@@ -207,7 +215,8 @@ function toggleShare(): void {
       <div v-else class="loading">{{ t('app.loading') }}</div>
     </main>
 
-    <SettingsDrawer v-model:open="drawerOpen" />
+    <SettingsDrawer v-model:open="drawerOpen" @add-engine="addEngineOpen = true" />
+    <AddEnginePanel v-model:open="addEngineOpen" />
     <DayPopover :date-key="pick?.dateKey ?? null" :rect="pick?.rect ?? null" @close="pick = null" />
 
     <Transition name="toast">

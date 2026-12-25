@@ -1,10 +1,14 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import EngineIcon from './EngineIcon.vue'
 import { t } from '../i18n'
-import { SEARCH_ENGINES } from '../lib/search'
+import { allEngines } from '../lib/search'
 import { loaded, state } from '../store/habito'
 
-const emit = defineEmits<{ (e: 'submit', query: string): void }>()
+const emit = defineEmits<{
+  (e: 'submit', query: string): void
+  (e: 'addEngine'): void
+}>()
 
 /** 「保留搜索框内容」用 sessionStorage：标签页关闭即清，后退/刷新仍能恢复 */
 const QUERY_KEY = 'habito:search-query'
@@ -42,8 +46,11 @@ const engineLabels = computed<Record<string, string>>(() => ({
   ddg: t('search.engine.ddg'),
 }))
 
+/** 内置 + 自定义，和设置抽屉用同一份列表与顺序 */
+const engines = computed(() => allEngines(state.settings.customEngines))
+
 const currentEngine = computed(
-  () => SEARCH_ENGINES.find(engine => engine.id === state.settings.searchEngine) ?? SEARCH_ENGINES[0],
+  () => engines.value.find(engine => engine.id === state.settings.searchEngine) ?? engines.value[0],
 )
 
 function submit(): void {
@@ -121,7 +128,7 @@ defineExpose({ focus })
         :aria-expanded="panelVisible"
         @click="panelOpen = !panelOpen"
       >
-        <i class="logo" :style="{ background: currentEngine.color }">{{ currentEngine.glyph }}</i>
+        <EngineIcon :engine="currentEngine" :size="22" />
         <svg class="caret" viewBox="0 0 12 12" fill="none" aria-hidden="true">
           <path d="M3 4.5 6 7.5 9 4.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
         </svg>
@@ -164,7 +171,7 @@ defineExpose({ focus })
     <Transition name="pop">
       <div v-if="panelVisible" class="engines" role="listbox" :aria-label="t('search.engine')">
         <button
-          v-for="engine in SEARCH_ENGINES"
+          v-for="engine in engines"
           :key="engine.id"
           class="engine-item"
           type="button"
@@ -173,8 +180,17 @@ defineExpose({ focus })
           :class="{ on: engine.id === state.settings.searchEngine }"
           @click="pickEngine(engine.id)"
         >
-          <i class="logo lg" :style="{ background: engine.color }">{{ engine.glyph }}</i>
+          <EngineIcon :engine="engine" :size="30" />
           <span class="engine-name">{{ engineLabels[engine.id] ?? engine.name }}</span>
+        </button>
+        <button
+          class="engine-item add"
+          type="button"
+          :aria-label="t('search.engine.add')"
+          @click="emit('addEngine')"
+        >
+          <span class="add-icon">+</span>
+          <span class="engine-name">{{ t('search.engine.add') }}</span>
         </button>
       </div>
     </Transition>
@@ -240,27 +256,6 @@ defineExpose({ focus })
 .engine-btn:hover {
   background: var(--surface-2);
   color: var(--text-soft);
-}
-
-.logo {
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  flex: none;
-  border-radius: 7px;
-  color: #fff;
-  font-size: 11.5px;
-  font-style: normal;
-  font-weight: 700;
-  line-height: 1;
-}
-
-.logo.lg {
-  width: 30px;
-  height: 30px;
-  border-radius: 9px;
-  font-size: 14px;
 }
 
 .caret {
@@ -387,6 +382,19 @@ defineExpose({ focus })
 .engine-item.on {
   background: var(--accent-soft);
   color: var(--accent);
+}
+
+.add-icon {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px dashed var(--border);
+  color: var(--text-dim);
+  font-size: 19px;
+  font-weight: 400;
+  line-height: 1;
 }
 
 .engine-name {

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
+import EngineIcon from './EngineIcon.vue'
 import { isRtl, locale, t } from '../i18n'
 import { LOCALE_LABELS, SUPPORTED_LOCALES } from '../i18n/messages'
 import { BACKGROUND_PRESETS } from '../lib/backgrounds'
@@ -7,7 +8,7 @@ import { toKey } from '../lib/date'
 import { fileToDataUrl } from '../lib/image'
 import { HABIT_COLORS } from '../lib/palette'
 import { minutesToTime, normalizeTime, reminderPoints } from '../lib/reminder'
-import { SEARCH_ENGINES } from '../lib/search'
+import { SEARCH_ENGINES, allEngines } from '../lib/search'
 import type { Habit, LocalePreference, Records, ThemeMode } from '../types'
 import {
   MAX_HABITS,
@@ -20,7 +21,10 @@ import {
 } from '../store/habito'
 
 const props = defineProps<{ open: boolean }>()
-const emit = defineEmits<{ (e: 'update:open', value: boolean): void }>()
+const emit = defineEmits<{
+  (e: 'update:open', value: boolean): void
+  (e: 'addEngine'): void
+}>()
 
 const themeOptions = computed<Array<{ value: ThemeMode; label: string }>>(() => [
   { value: 'light', label: t('drawer.mode.light') },
@@ -67,13 +71,21 @@ const TAB_ICONS: Record<SettingsTab, string[]> = {
   ],
 }
 
-/** 引擎名跟随界面语言，和搜索框使用同一批 key */
+/** 引擎名跟随界面语言，和搜索框使用同一批 key；自定义引擎用自己存的名字 */
 const engineLabels = computed<Record<string, string>>(() => ({
   bing: t('search.engine.bing'),
   baidu: t('search.engine.baidu'),
   google: t('search.engine.google'),
   ddg: t('search.engine.ddg'),
 }))
+
+const engines = computed(() => allEngines(state.settings.customEngines))
+
+/** 删掉当前选中的引擎时回落到默认引擎，避免搜索落到不存在的 id */
+function removeEngine(id: string): void {
+  state.settings.customEngines = state.settings.customEngines.filter(engine => engine.id !== id)
+  if (state.settings.searchEngine === id) state.settings.searchEngine = SEARCH_ENGINES[0].id
+}
 
 /** 切分类时回到顶部，否则会带着上一个 tab 的滚动位置 */
 watch(activeTab, () => {
@@ -786,17 +798,32 @@ function reminderPreview(habit: Habit): string {
             <section class="sec">
               <div class="label">{{ t('drawer.search') }}</div>
               <div class="engine-grid">
-                <button
-                  v-for="engine in SEARCH_ENGINES"
-                  :key="engine.id"
-                  class="engine-opt"
-                  :class="{ on: state.settings.searchEngine === engine.id }"
-                  @click="state.settings.searchEngine = engine.id"
-                >
-                  <i class="logo" :style="{ background: engine.color }">{{ engine.glyph }}</i>
-                  <span>{{ engineLabels[engine.id] ?? engine.name }}</span>
-                </button>
+                <div v-for="engine in engines" :key="engine.id" class="engine-cell">
+                  <button
+                    class="engine-opt"
+                    :class="{ on: state.settings.searchEngine === engine.id }"
+                    :aria-label="engineLabels[engine.id] ?? engine.name"
+                    @click="state.settings.searchEngine = engine.id"
+                  >
+                    <EngineIcon :engine="engine" :size="26" />
+                    <span>{{ engineLabels[engine.id] ?? engine.name }}</span>
+                  </button>
+                  <button
+                    v-if="engine.custom"
+                    class="engine-remove"
+                    type="button"
+                    :aria-label="t('drawer.search.customRemove', { name: engine.name })"
+                    @click="removeEngine(engine.id)"
+                  >
+                    ×
+                  </button>
+                </div>
               </div>
+
+              <button class="ui-btn block add-engine" type="button" @click="emit('addEngine')">
+                + {{ t('search.engine.add') }}
+              </button>
+              <p class="hint">{{ t('drawer.search.customHint') }}</p>
 
               <div class="label">{{ t('drawer.language') }}</div>
               <select v-model="state.settings.locale" class="ui-input block" :aria-label="t('drawer.language')">
@@ -1152,8 +1179,14 @@ h2 {
   gap: 6px;
 }
 
+.engine-cell {
+  position: relative;
+  min-width: 0;
+}
+
 .engine-opt {
   display: flex;
+  width: 100%;
   flex-direction: column;
   align-items: center;
   gap: 6px;
@@ -1163,6 +1196,28 @@ h2 {
   color: var(--text-soft);
   font-size: 11.5px;
   transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.engine-remove {
+  position: absolute;
+  top: 3px;
+  inset-inline-end: 3px;
+  width: 17px;
+  height: 17px;
+  border-radius: 6px;
+  color: var(--text-dim);
+  font-size: 13px;
+  line-height: 1;
+  transition: color 0.14s ease, background 0.14s ease;
+}
+
+.engine-remove:hover {
+  background: var(--accent);
+  color: #fff;
+}
+
+.add-engine {
+  margin-top: 10px;
 }
 
 .engine-opt:hover {
@@ -1181,20 +1236,6 @@ h2 {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-}
-
-.logo {
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  flex: none;
-  border-radius: 8px;
-  color: #fff;
-  font-size: 13px;
-  font-style: normal;
-  font-weight: 700;
-  line-height: 1;
 }
 
 .habits {
