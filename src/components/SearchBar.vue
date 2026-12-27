@@ -114,7 +114,12 @@ defineExpose({ focus })
   <div ref="wrap" class="search-wrap">
     <form
       class="search"
-      :class="{ focused, open: panelVisible, 'no-shadow': !state.settings.search.shadow }"
+      :class="{
+        focused,
+        open: panelVisible,
+        'no-shadow': !state.settings.search.shadow,
+        'has-submit': !state.settings.search.hideSubmit,
+      }"
       role="search"
       @submit.prevent="submit"
       @keydown.esc="onEscape"
@@ -305,30 +310,39 @@ defineExpose({ focus })
   height: 14px;
 }
 
-/* 右端提交按钮：Infinity 的实心搜索按钮，主色填充 */
+/* 显示提交按钮时贴齐搜索框末端，让深色按钮成为胶囊的一整块端头 */
+.search.has-submit {
+  padding-inline-end: 0;
+}
+
+/* 右端提交按钮：与搜索框等高、贴右缘的实心胶囊端头 */
 .submit {
   display: grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  width: 58px;
+  height: 100%;
   flex: none;
-  border-radius: 9px;
-  background: var(--accent);
-  color: #fff;
+  border-radius: 0 var(--search-radius, 12px) var(--search-radius, 12px) 0;
+  background: var(--search-submit-bg);
+  color: var(--search-submit-fg);
   transition: filter 0.16s ease, transform 0.16s ease;
 }
 
+:dir(rtl) .submit {
+  border-radius: var(--search-radius, 12px) 0 0 var(--search-radius, 12px);
+}
+
 .submit:hover {
-  filter: brightness(1.08);
+  filter: brightness(1.12);
 }
 
 .submit:active {
-  transform: scale(0.96);
+  transform: scale(0.97);
 }
 
 .submit svg {
-  width: 17px;
-  height: 17px;
+  width: 23px;
+  height: 23px;
 }
 
 /* ---------- 引擎选择条 ---------- */

@@ -68,8 +68,8 @@ watchEffect(() => {
   root.style.setProperty('--surface-blur', `${state.settings.surfaceBlur}px`)
   root.style.setProperty('--bg-blur', `${state.settings.background.blur}px`)
   // 搜索框样式三项：圆角 / 宽度比例 / 独立不透明度
-  // 圆角设置存的是百分比（0~100），按 24px 上限换算成实际半径：50% → 12px
-  root.style.setProperty('--search-radius', `${((state.settings.search.radius / 100) * 24).toFixed(2)}px`)
+  // 圆角存百分比（0~100），上限 27px = 搜索框高度 54px 的一半，100% 时正好是完整胶囊
+  root.style.setProperty('--search-radius', `${((state.settings.search.radius / 100) * 27).toFixed(2)}px`)
   root.style.setProperty('--search-scale', String(state.settings.search.width))
   root.style.setProperty('--search-alpha', String(state.settings.search.opacity))
 })

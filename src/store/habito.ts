@@ -21,15 +21,15 @@ export const DEFAULT_SETTINGS: Settings = {
   surfaceOpacity: 0.72,
   surfaceBlur: 20,
   search: {
-    radius: 50,
+    radius: 100,
     width: 0.9,
-    opacity: 0.64,
+    opacity: 1,
     shadow: true,
-    // 四项行为开关，默认值对齐参考图（类别与按钮默认隐藏）
+    // 四项行为开关，默认值对齐参考图：胶囊白底、右侧深色搜索按钮、引擎条收起
     hidden: false,
     keepQuery: false,
     hideCategories: true,
-    hideSubmit: true,
+    hideSubmit: false,
   },
   showClock: true,
   weekStart: 1,

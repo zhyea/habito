@@ -63,6 +63,9 @@ button {
   /* 搜索框独立不透明度，与全局玻璃卡片透明度相乘 */
   --search-alpha: 1;
   --search-bg: rgba(255, 255, 255, calc(var(--surface-alpha) * var(--search-alpha)));
+  /* 右侧搜索按钮：浅色模式深色实心 + 白色放大镜，深色模式反色 */
+  --search-submit-bg: #1c1c1e;
+  --search-submit-fg: #ffffff;
 
   --text: #17171c;
   --text-soft: #565664;
@@ -92,6 +95,8 @@ html[data-theme='dark'] {
 
   --card: rgba(255, 255, 255, 0.045);
   --search-bg: rgba(22, 22, 27, calc(var(--surface-alpha) * var(--search-alpha)));
+  --search-submit-bg: rgba(255, 255, 255, 0.92);
+  --search-submit-fg: #17171c;
 
   --text: #f3f3f7;
   --text-soft: #b8b8c6;

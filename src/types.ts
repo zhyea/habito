@@ -53,7 +53,7 @@ export interface BackgroundSettings {
 
 /** 搜索框样式：对应 Infinity 设置里的「搜索框」一节 */
 export interface SearchBoxSettings {
-  /** 圆角百分比 0 ~ 100，按 24px 上限换算（50% → 12px） */
+  /** 圆角百分比 0 ~ 100，按 27px 上限换算（100% → 27px 胶囊） */
   radius: number
   /** 宽度比例 0.6 ~ 1，相对搜索区最大宽度 */
   width: number
