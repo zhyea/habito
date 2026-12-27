@@ -146,9 +146,7 @@ defineExpose({ focus })
         @blur="focused = false"
       />
 
-      <kbd v-if="!query" class="hint">/</kbd>
-
-      <button v-else class="clear" type="button" :aria-label="t('common.close')" @click="clearQuery">
+      <button v-if="query" class="clear" type="button" :aria-label="t('common.close')" @click="clearQuery">
         <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
           <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
         </svg>
@@ -283,17 +281,6 @@ defineExpose({ focus })
 }
 
 .input::placeholder {
-  color: var(--text-dim);
-}
-
-.hint {
-  flex: none;
-  padding: 1px 7px;
-  border-radius: 6px;
-  border: 1px solid var(--border);
-  background: var(--surface-2);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 11px;
   color: var(--text-dim);
 }
 

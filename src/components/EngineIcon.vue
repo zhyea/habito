@@ -47,7 +47,8 @@ watch(
       width: `${size}px`,
       height: `${size}px`,
       borderRadius: `${Math.max(5, Math.round(size * 0.27))}px`,
-      background: manual ? (engine.iconColor || engine.color) : showIcon ? '#fff' : engine.color,
+      background: manual ? (engine.iconColor || engine.color) : showIcon ? 'transparent' : engine.color,
+      borderColor: showIcon ? 'transparent' : 'rgba(0, 0, 0, 0.07)',
     }"
     aria-hidden="true"
   >
