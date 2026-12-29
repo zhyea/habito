@@ -7,7 +7,7 @@ import { dayColor } from './heat'
  * 分享卡片的 Canvas 渲染。
  *
  * 这里刻意不加载用户的背景图：一是绘制要同步（navigator.share 依赖用户激活），
- * 二是本地背景图可能含隐私内容，不该被顺手分享出去。卡片用「主题底 + 习惯色光晕」，
+ * 二是本地背景图可能含隐私内容，不该被顺手分享出去。卡片用「浅色底 + 习惯色光晕」，
  * 既和产品视觉同源，也不依赖任何异步资源。
  */
 
@@ -64,33 +64,19 @@ interface Palette {
   glowAlpha: number
 }
 
-function paletteOf(theme: 'light' | 'dark'): Palette {
-  if (theme === 'dark') {
-    return {
-      pageTop: '#101016',
-      pageBottom: '#1c1726',
-      cardFill: 'rgba(24, 24, 30, 0.9)',
-      cardBorder: 'rgba(255, 255, 255, 0.09)',
-      text: '#f3f3f7',
-      textSoft: '#b8b8c6',
-      textDim: '#83838f',
-      empty: 'rgba(255, 255, 255, 0.075)',
-      surfaceBase: '#18181b',
-      glowAlpha: 0.24,
-    }
-  }
-  return {
-    pageTop: '#e8eaf4',
-    pageBottom: '#f9f8fc',
-    cardFill: 'rgba(255, 255, 255, 0.92)',
-    cardBorder: 'rgba(16, 16, 24, 0.07)',
-    text: '#17171c',
-    textSoft: '#565664',
-    textDim: '#8b8b99',
-    empty: 'rgba(118, 124, 140, 0.16)',
-    surfaceBase: '#ffffff',
-    glowAlpha: 0.16,
-  }
+/** 界面固定浅色，分享卡片同步用浅色底 */
+const PALETTE: Palette = {
+  pageTop: '#e8eaf4',
+  pageBottom: '#f9f8fc',
+  cardFill: 'rgba(255, 255, 255, 0.92)',
+  cardBorder: 'rgba(16, 16, 24, 0.07)',
+  text: '#17171c',
+  textSoft: '#565664',
+  textDim: '#8b8b99',
+  empty: 'rgba(118, 124, 140, 0.16)',
+  // 与界面固定白底保持一致，热力格混色才不会偏亮
+  surfaceBase: '#ffffff',
+  glowAlpha: 0.16,
 }
 
 export interface ShareCardLabels {
@@ -110,7 +96,6 @@ export interface ShareCardInput {
   records: Records
   today: Date
   weekStart: 0 | 1
-  theme: 'light' | 'dark'
   /** 已按当前语言格式化好的数字 */
   values: { total: string; activeDays: string; longestStreak: string }
   labels: ShareCardLabels
@@ -158,7 +143,7 @@ function fillRound(
 
 export function drawShareCard(ctx: CanvasRenderingContext2D, input: ShareCardInput): void {
   const { habits, records, today, weekStart, labels, values } = input
-  const palette = paletteOf(input.theme)
+  const palette = PALETTE
   const rtl = input.rtl === true
   const align = rtl ? 'right' : 'left'
   const anchor = rtl ? CONTENT_RIGHT : CONTENT_X

@@ -1,14 +1,19 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
 import EngineIcon from './EngineIcon.vue'
-import { t } from '../i18n'
+import { engineDescription, engineLabel, t } from '../i18n'
+import { fileToIconDataUrl } from '../lib/image'
 import {
   DEFAULT_ICON_FONT,
   ICON_FONT_MAX,
   ICON_FONT_MIN,
   MAX_CUSTOM_ENGINES,
+  SEARCH_ENGINES,
   allEngines,
+  isLocalIcon,
+  normalizeAddedEngines,
   normalizeCustomEngine,
+  type CustomEngineInput,
   type SearchEngine,
 } from '../lib/search'
 import { state } from '../store/habito'
@@ -17,71 +22,120 @@ const props = defineProps<{ open: boolean }>()
 const emit = defineEmits<{ (e: 'update:open', value: boolean): void }>()
 
 type Tab = 'default' | 'custom'
-const tab = ref<Tab>('custom')
+type IconMode = 'color' | 'local'
+
+const tab = ref<Tab>('default')
+const iconMode = ref<IconMode>('color')
 const error = ref('')
+const helpOpen = ref(false)
+
+/** 颜色圆点：前 8 个是预设，最后一个彩虹圆点调系统取色器 */
+const SWATCHES = ['#ff3b30', '#ff9500', '#ffcc00', '#34c759', '#00c7be', '#007aff', '#5856d6', '#ff2d55']
+const DEFAULT_ICON_COLOR = SWATCHES[0]
+
 const draft = reactive({
   name: '',
   url: '',
+  icon: '',
   iconText: '',
   iconFontSize: DEFAULT_ICON_FONT,
-  iconColor: '',
+  iconColor: DEFAULT_ICON_COLOR,
 })
 
-/** 默认 tab 的预设图标：点一下等于填好文字与颜色，仍可在自定义 tab 里微调 */
-const PRESETS = [
-  { iconText: '搜', iconColor: '#4f7cff' },
-  { iconText: '星', iconColor: '#8b5cf6' },
-  { iconText: '火', iconColor: '#ef4444' },
-  { iconText: '书', iconColor: '#12b886' },
-  { iconText: '云', iconColor: '#0ea5e9' },
-  { iconText: '游', iconColor: '#f59e0b' },
-  { iconText: '工', iconColor: '#ec4899' },
-  { iconText: 'Q', iconColor: '#64748b' },
-]
+const fileInput = ref<HTMLInputElement | null>(null)
+const colorInput = ref<HTMLInputElement | null>(null)
 
-const SWATCHES = [
-  '#ef4444', '#f59e0b', '#eab308', '#22c55e', '#14b8a6',
-  '#06b6d4', '#3b82f6', '#6366f1', '#a855f7', '#ec4899',
-]
+const isCustomColor = computed(() => !SWATCHES.includes(draft.iconColor))
+const customFull = computed(() => state.settings.customEngines.length >= MAX_CUSTOM_ENGINES)
 
-const isAutoIcon = computed(() => !draft.iconText.trim() && !draft.iconColor)
-
-/** 复用 EngineIcon 做实时预览，所见即所得 */
+/** 纯色图标实时预览：复刻最终落到引擎条上的样子（无文字时是纯色块） */
 const preview = computed<SearchEngine>(() => ({
   id: 'preview',
-  name: draft.name || '?',
+  name: draft.name.trim() || '?',
   url: 'https://preview.test/?q=%s',
-  color: draft.iconColor || '#4f7cff',
-  glyph: draft.name.trim().slice(0, 2) || '?',
+  color: draft.iconColor,
+  glyph: '',
   custom: true,
-  iconText: draft.iconText.trim().slice(0, 2) || undefined,
+  icon: iconMode.value === 'local' ? draft.icon || undefined : undefined,
+  iconText: iconMode.value === 'color' ? draft.iconText.trim().slice(0, 2) || undefined : undefined,
   iconFontSize: draft.iconFontSize,
-  iconColor: draft.iconColor || undefined,
+  iconColor: iconMode.value === 'color' ? draft.iconColor : undefined,
 }))
 
-watch(() => props.open, open => {
-  if (!open) return
-  tab.value = 'custom'
+function resetDraft(): void {
+  tab.value = 'default'
+  iconMode.value = 'color'
   error.value = ''
+  helpOpen.value = false
   draft.name = ''
   draft.url = ''
+  draft.icon = ''
   draft.iconText = ''
   draft.iconFontSize = DEFAULT_ICON_FONT
-  draft.iconColor = ''
-})
-
-function selectPreset(preset: { iconText: string; iconColor: string }): void {
-  draft.iconText = preset.iconText
-  draft.iconColor = preset.iconColor
+  draft.iconColor = DEFAULT_ICON_COLOR
 }
 
-function useAutoIcon(): void {
-  draft.iconText = ''
-  draft.iconColor = ''
+watch(() => props.open, open => {
+  if (open) resetDraft()
+})
+
+watch(tab, () => {
+  error.value = ''
+})
+
+function isAdded(id: string): boolean {
+  return state.settings.addedEngines.includes(id)
+}
+
+/** 默认页点「添加」：只加入引擎列表，不改当前选中的引擎；按钮随即变「已添加」 */
+function addBuiltin(id: string): void {
+  if (isAdded(id)) return
+  state.settings.addedEngines = normalizeAddedEngines([...state.settings.addedEngines, id])
+}
+
+function chooseLocalIcon(): void {
+  // 已经选过本地图片且当前不在本地模式时只切回预览；要换图再点一次
+  if (draft.icon && iconMode.value !== 'local') {
+    iconMode.value = 'local'
+    error.value = ''
+    return
+  }
+  fileInput.value?.click()
+}
+
+async function onIconFile(event: Event): Promise<void> {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) return
+  try {
+    draft.icon = await fileToIconDataUrl(file, 128)
+    iconMode.value = 'local'
+    error.value = ''
+  } catch {
+    error.value = t('addEngine.iconError')
+  }
+}
+
+function syncCustomColor(event: Event): void {
+  draft.iconColor = (event.target as HTMLInputElement).value
 }
 
 function submit(): void {
-  const engine = normalizeCustomEngine(draft, allEngines(state.settings.customEngines))
+  const payload: CustomEngineInput = iconMode.value === 'local'
+    ? { name: draft.name, url: draft.url, icon: draft.icon }
+    : {
+      name: draft.name,
+      url: draft.url,
+      iconText: draft.iconText,
+      iconFontSize: draft.iconFontSize,
+      iconColor: draft.iconColor,
+    }
+  if (iconMode.value === 'local' && !isLocalIcon(draft.icon)) {
+    error.value = t('addEngine.iconRequired')
+    return
+  }
+  const engine = normalizeCustomEngine(payload, allEngines(state.settings.customEngines, state.settings.addedEngines))
   if (!engine) {
     error.value = t('drawer.search.customInvalid')
     return
@@ -99,122 +153,204 @@ function submit(): void {
       <div v-if="open" class="mask" @click.self="emit('update:open', false)">
         <aside class="panel" role="dialog" aria-modal="true" :aria-label="t('addEngine.title')">
           <header class="head">
-            <span>{{ t('addEngine.title') }}</span>
+            <span class="title">{{ t('addEngine.title') }}</span>
             <button class="close" type="button" :aria-label="t('common.close')" @click="emit('update:open', false)">×</button>
           </header>
 
-          <div class="body">
-            <div class="tabs" role="tablist">
-              <button
-                type="button"
-                role="tab"
-                :class="{ on: tab === 'default' }"
-                :aria-selected="tab === 'default'"
-                @click="tab = 'default'"
-              >
-                {{ t('addEngine.tab.default') }}
-              </button>
-              <button
-                type="button"
-                role="tab"
-                :class="{ on: tab === 'custom' }"
-                :aria-selected="tab === 'custom'"
-                @click="tab = 'custom'"
-              >
-                {{ t('addEngine.tab.custom') }}
-              </button>
-            </div>
+          <div class="tabs" role="tablist">
+            <button
+              type="button"
+              role="tab"
+              :class="{ on: tab === 'default' }"
+              :aria-selected="tab === 'default'"
+              @click="tab = 'default'"
+            >
+              {{ t('addEngine.tab.default') }}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              :class="{ on: tab === 'custom' }"
+              :aria-selected="tab === 'custom'"
+              @click="tab = 'custom'"
+            >
+              {{ t('addEngine.tab.custom') }}
+            </button>
+          </div>
 
-            <label class="field">
-              <span>{{ t('drawer.search.customName') }}</span>
-              <input v-model="draft.name" class="ui-input block" maxlength="16" @keyup.enter="submit" />
-            </label>
-            <label class="field">
-              <span>{{ t('drawer.search.customUrl') }}</span>
-              <input v-model="draft.url" class="ui-input block" spellcheck="false" @keyup.enter="submit" />
-            </label>
+          <!-- 默认：内置引擎目录，已添加的显示绿色对勾与「已添加」 -->
+          <div v-if="tab === 'default'" class="body is-default" role="tabpanel">
+            <ul class="catalog">
+              <li v-for="engine in SEARCH_ENGINES" :key="engine.id" class="engine-card">
+                <div class="card-head">
+                  <span class="card-icon">
+                    <EngineIcon :engine="engine" :size="40" />
+                    <span v-if="isAdded(engine.id)" class="badge" aria-hidden="true">
+                      <svg viewBox="0 0 16 16" fill="none">
+                        <path d="M3.5 8.5 6.8 11.6 12.5 5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+                      </svg>
+                    </span>
+                  </span>
+                  <span class="card-name">{{ engineLabel(engine) }}</span>
+                </div>
+                <p class="card-desc">{{ engineDescription(engine) }}</p>
+                <div class="card-foot">
+                  <button v-if="isAdded(engine.id)" class="card-btn" type="button" disabled>
+                    {{ t('addEngine.added') }}
+                  </button>
+                  <button v-else class="card-btn" type="button" @click="addBuiltin(engine.id)">
+                    {{ t('search.engine.add') }}
+                  </button>
+                </div>
+              </li>
+            </ul>
+            <p class="catalog-end">{{ t('addEngine.noMore') }}</p>
+          </div>
 
-            <div class="field">
-              <span>{{ t('addEngine.pickIcon') }}</span>
-              <div class="icon-preview">
-                <EngineIcon :engine="preview" :size="48" />
-                <span class="icon-note">{{ isAutoIcon ? t('addEngine.iconAuto') : t('addEngine.iconManual') }}</span>
-              </div>
-            </div>
-
-            <div v-if="tab === 'default'" class="presets">
-              <button
-                type="button"
-                class="preset auto"
-                :class="{ on: isAutoIcon }"
-                :aria-label="t('addEngine.iconAuto')"
-                @click="useAutoIcon"
-              >
-                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                  <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.7" />
-                  <path d="M3 12h18M12 3c2.6 2.4 4 5.5 4 9s-1.4 6.6-4 9c-2.6-2.4-4-5.5-4-9s1.4-6.6 4-9Z" stroke="currentColor" stroke-width="1.5" />
-                </svg>
-              </button>
-              <button
-                v-for="preset in PRESETS"
-                :key="preset.iconText"
-                type="button"
-                class="preset"
-                :class="{ on: draft.iconText === preset.iconText && draft.iconColor === preset.iconColor }"
-                :style="{ background: preset.iconColor }"
-                :aria-label="preset.iconText"
-                @click="selectPreset(preset)"
-              >
-                {{ preset.iconText }}
-              </button>
-            </div>
-
-            <template v-else>
+          <!-- 自定义：名称 / 网址 / 纯色或本地图标 -->
+          <div v-else class="body" role="tabpanel">
+            <div class="form">
               <label class="field">
-                <span>{{ t('addEngine.iconText') }}</span>
-                <input v-model="draft.iconText" class="ui-input block" maxlength="2" />
+                <span class="field-label">{{ t('addEngine.nameLabel') }}</span>
+                <input
+                  v-model="draft.name"
+                  class="input-underline"
+                  maxlength="16"
+                  :placeholder="t('addEngine.namePlaceholder')"
+                />
               </label>
 
               <div class="field">
-                <div class="field-head">
-                  <span>{{ t('addEngine.fontSize') }}</span>
-                  <b>{{ draft.iconFontSize }}</b>
-                </div>
-                <input
-                  v-model.number="draft.iconFontSize"
-                  class="slider block"
-                  type="range"
-                  :min="ICON_FONT_MIN"
-                  :max="ICON_FONT_MAX"
+                <span class="field-label row">
+                  {{ t('addEngine.urlLabel') }}
+                  <button
+                    type="button"
+                    class="help"
+                    :aria-label="t('addEngine.urlHelp')"
+                    :aria-expanded="helpOpen"
+                    @click="helpOpen = !helpOpen"
+                  >?</button>
+                </span>
+                <p v-if="helpOpen" class="help-text">{{ t('addEngine.urlHelp') }}</p>
+                <textarea
+                  v-model="draft.url"
+                  class="url-box"
+                  rows="2"
+                  spellcheck="false"
+                  :placeholder="t('addEngine.urlPlaceholder')"
                 />
               </div>
 
               <div class="field">
-                <span>{{ t('addEngine.color') }}</span>
-                <div class="swatches">
+                <span class="field-label">{{ t('addEngine.pickIcon') }}</span>
+                <div class="icon-picker">
                   <button
-                    v-for="color in SWATCHES"
-                    :key="color"
                     type="button"
-                    class="swatch"
-                    :class="{ on: draft.iconColor === color }"
-                    :style="{ background: color, color: color }"
-                    :aria-label="color"
-                    @click="draft.iconColor = color"
-                  />
+                    class="icon-choice"
+                    :class="{ on: iconMode === 'color' }"
+                    :aria-pressed="iconMode === 'color'"
+                    @click="iconMode = 'color'"
+                  >
+                    <span class="choice-box tinted">
+                      <EngineIcon :engine="preview" :size="48" />
+                    </span>
+                    <span class="choice-label">{{ t('addEngine.iconPlain') }}</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="icon-choice"
+                    :class="{ on: iconMode === 'local' }"
+                    :aria-pressed="iconMode === 'local'"
+                    @click="chooseLocalIcon"
+                  >
+                    <span class="choice-box local">
+                      <img v-if="draft.icon" :src="draft.icon" alt="" />
+                      <svg v-else viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                        <path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+                      </svg>
+                    </span>
+                    <span class="choice-label">{{ t('addEngine.iconLocal') }}</span>
+                  </button>
+                  <input ref="fileInput" class="sr-input" type="file" accept="image/*" @change="onIconFile" />
                 </div>
               </div>
-            </template>
 
-            <p v-if="error" class="error">{{ error }}</p>
-            <button
-              type="button"
-              class="confirm"
-              :disabled="state.settings.customEngines.length >= MAX_CUSTOM_ENGINES"
-              @click="submit"
-            >
-              {{ t('addEngine.confirm') }}
-            </button>
+              <div v-if="iconMode === 'color'" class="icon-config">
+                <label class="mini-field">
+                  <span class="mini-label">{{ t('addEngine.iconText') }}</span>
+                  <input
+                    v-model="draft.iconText"
+                    class="input-underline"
+                    maxlength="2"
+                    :placeholder="t('addEngine.iconTextPlaceholder')"
+                  />
+                </label>
+
+                <div class="mini-field">
+                  <span class="mini-label">{{ t('addEngine.fontSize') }}</span>
+                  <div class="slider-row">
+                    <input
+                      v-model.number="draft.iconFontSize"
+                      class="ui-range"
+                      type="range"
+                      :min="ICON_FONT_MIN"
+                      :max="ICON_FONT_MAX"
+                      :aria-label="t('addEngine.fontSize')"
+                    />
+                    <span class="slider-value">{{ draft.iconFontSize }}</span>
+                  </div>
+                </div>
+
+                <div class="mini-field">
+                  <span class="mini-label">{{ t('addEngine.color') }}</span>
+                  <div class="swatches">
+                    <button
+                      v-for="color in SWATCHES"
+                      :key="color"
+                      type="button"
+                      class="swatch"
+                      :class="{ on: draft.iconColor.toLowerCase() === color }"
+                      :style="{ background: color }"
+                      :aria-label="color"
+                      @click="draft.iconColor = color"
+                    >
+                      <svg v-if="draft.iconColor.toLowerCase() === color" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                        <path d="M3.5 8.5 6.8 11.6 12.5 5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+                      </svg>
+                    </button>
+                    <button
+                      type="button"
+                      class="swatch rainbow"
+                      :class="{ on: isCustomColor }"
+                      :aria-label="t('addEngine.customColor')"
+                      @click="colorInput?.click()"
+                    >
+                      <svg v-if="isCustomColor" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                        <path d="M3.5 8.5 6.8 11.6 12.5 5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+                      </svg>
+                    </button>
+                    <input
+                      ref="colorInput"
+                      class="sr-input"
+                      type="color"
+                      :value="draft.iconColor"
+                      @input="syncCustomColor"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <p v-if="error" class="error">{{ error }}</p>
+
+              <div class="actions">
+                <button type="button" class="confirm" :disabled="customFull" @click="submit">
+                  {{ t('addEngine.confirm') }}
+                </button>
+                <button type="button" class="cancel" @click="emit('update:open', false)">
+                  {{ t('addEngine.cancel') }}
+                </button>
+              </div>
+            </div>
           </div>
         </aside>
       </div>
@@ -226,7 +362,8 @@ function submit(): void {
 .mask {
   position: fixed;
   inset: 0;
-  z-index: 80;
+  /* 高于设置抽屉（80/81）：从抽屉点「+ 添加」打开时面板必须盖在抽屉之上 */
+  z-index: 85;
   display: flex;
   justify-content: flex-end;
   background: rgba(0, 0, 0, 0.34);
@@ -234,7 +371,7 @@ function submit(): void {
 
 .panel {
   display: flex;
-  width: min(380px, 92vw);
+  width: min(420px, 94vw);
   height: 100%;
   flex-direction: column;
   background: var(--surface-raised, #fff);
@@ -247,11 +384,13 @@ function submit(): void {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: 58px;
-  padding: 0 20px;
-  border-bottom: 1px solid var(--border, rgba(0, 0, 0, 0.1));
-  font-size: 16px;
-  font-weight: 600;
+  padding: 22px 22px 12px;
+}
+
+.title {
+  font-size: 20px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
 }
 
 .close {
@@ -270,140 +409,370 @@ function submit(): void {
   color: var(--text, #1c1c1e);
 }
 
-.body {
-  flex: 1;
-  overflow-y: auto;
-  padding: 18px 20px 28px;
-}
-
 .tabs {
   display: flex;
-  gap: 22px;
-  margin-bottom: 20px;
+  gap: 26px;
+  padding: 0 22px;
   border-bottom: 1px solid var(--border, rgba(0, 0, 0, 0.1));
 }
 
 .tabs button {
-  padding: 0 0 10px;
+  padding: 8px 0 10px;
   border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
   color: var(--text-dim, #8e8e93);
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .tabs button.on {
-  border-bottom-color: var(--accent, #4f7cff);
-  color: var(--accent, #4f7cff);
-  font-weight: 600;
-}
-
-.field {
-  display: block;
-  margin-bottom: 17px;
-  color: var(--text-soft, #636366);
-  font-size: 12.5px;
-}
-
-.field > span {
-  display: block;
-  margin-bottom: 7px;
-}
-
-.ui-input {
-  height: 36px;
-  padding: 0 10px;
-  border-radius: 9px;
-  border: 1px solid var(--border, rgba(0, 0, 0, 0.14));
-  background: var(--surface-2, rgba(0, 0, 0, 0.04));
+  border-bottom-color: var(--text, #1c1c1e);
   color: var(--text, #1c1c1e);
-  font-size: 13px;
-  font-family: inherit;
+  font-weight: 500;
 }
 
-.ui-input:focus {
-  outline: none;
-  border-color: var(--accent, #4f7cff);
+.body {
+  flex: 1;
+  overflow-y: auto;
 }
 
-.field-head {
+.body.is-default {
+  background: var(--surface-2, rgba(0, 0, 0, 0.05));
+}
+
+/* ---------- 默认引擎目录 ---------- */
+
+.catalog {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  margin-bottom: 8px;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+  padding: 16px 16px 0;
+  list-style: none;
 }
 
-.field-head b {
-  color: var(--accent, #4f7cff);
-  font-variant-numeric: tabular-nums;
+.engine-card {
+  padding: 16px 16px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--border, rgba(0, 0, 0, 0.06));
+  background: var(--card, #fff);
+  box-shadow: 0 2px 10px rgba(18, 18, 40, 0.05);
 }
 
-.slider {
-  width: 100%;
-  accent-color: var(--accent, #4f7cff);
-}
-
-.icon-preview {
+.card-head {
   display: flex;
   align-items: center;
   gap: 12px;
 }
 
-.icon-note {
-  color: var(--text-dim, #8e8e93);
-  font-size: 12px;
-}
-
-.presets {
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 9px;
-  margin-bottom: 18px;
-}
-
-.preset {
+.card-icon {
+  position: relative;
   display: grid;
   place-items: center;
-  width: 100%;
-  aspect-ratio: 1;
-  border-radius: 12px;
+  width: 50px;
+  height: 50px;
+  flex: none;
+  border-radius: 13px;
+  background: #fff;
+  box-shadow: 0 2px 8px rgba(18, 18, 40, 0.12);
+}
+
+.badge {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  display: grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  background: #22c55e;
   color: #fff;
-  font-size: 16px;
-  font-weight: 700;
-  transition: transform 0.14s ease, box-shadow 0.14s ease;
 }
 
-.preset:hover {
-  transform: translateY(-2px);
+.badge svg {
+  width: 10px;
+  height: 10px;
 }
 
-.preset.on {
-  box-shadow: 0 0 0 2px var(--accent, #4f7cff), 0 0 0 4px var(--surface-raised, #fff);
+.card-name {
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--text, #1c1c1e);
 }
 
-.preset.auto {
-  background: var(--surface-2, rgba(0, 0, 0, 0.06));
-  color: var(--text-soft, #636366);
+.card-desc {
+  display: -webkit-box;
+  margin: 8px 0 12px;
+  overflow: hidden;
+  color: var(--text-dim, #8e8e93);
+  font-size: 12.5px;
+  line-height: 1.55;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
-.preset svg {
-  width: 22px;
-  height: 22px;
+.card-foot {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.card-btn {
+  min-width: 78px;
+  height: 32px;
+  padding: 0 18px;
+  border-radius: 8px;
+  border: 1px solid var(--border-strong, rgba(0, 0, 0, 0.16));
+  background: var(--card, #fff);
+  color: var(--text-soft, #565664);
+  font-size: 13px;
+  transition: background 0.16s ease, border-color 0.16s ease;
+}
+
+.card-btn:hover {
+  background: var(--surface-2, rgba(0, 0, 0, 0.05));
+}
+
+.card-btn:disabled {
+  border-color: var(--border, rgba(0, 0, 0, 0.08));
+  background: transparent;
+  color: var(--text-dim, #8e8e93);
+  cursor: default;
+}
+
+.catalog-end {
+  padding: 18px 0 24px;
+  text-align: center;
+  color: var(--text-dim, #8e8e93);
+  font-size: 12.5px;
+}
+
+/* ---------- 自定义引擎表单 ---------- */
+
+.form {
+  padding: 18px 22px 28px;
+}
+
+.field {
+  display: block;
+  margin-bottom: 20px;
+}
+
+.field-label {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--text-soft, #565664);
+  font-size: 13px;
+}
+
+.field-label.row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.help {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1px solid var(--text-dim, #8e8e93);
+  color: var(--text-dim, #8e8e93);
+  font-size: 10px;
+  line-height: 1;
+}
+
+.help:hover {
+  border-color: var(--text-soft, #565664);
+  color: var(--text-soft, #565664);
+}
+
+.help-text {
+  margin: 2px 0 8px;
+  color: var(--text-dim, #8e8e93);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.input-underline {
+  width: 100%;
+  height: 36px;
+  padding: 0 2px;
+  border: 0;
+  border-bottom: 1px solid var(--border-strong, rgba(0, 0, 0, 0.16));
+  background: transparent;
+  color: var(--text, #1c1c1e);
+  font-size: 13.5px;
+  outline: none;
+  transition: border-color 0.16s ease;
+}
+
+.input-underline::placeholder {
+  color: var(--text-dim, #8e8e93);
+}
+
+.input-underline:focus {
+  border-bottom-color: var(--accent, #10b981);
+}
+
+.url-box {
+  display: block;
+  width: 100%;
+  min-height: 68px;
+  padding: 9px 11px;
+  border-radius: 9px;
+  border: 1px solid var(--border-strong, rgba(0, 0, 0, 0.16));
+  background: var(--card, #fff);
+  color: var(--text, #1c1c1e);
+  font-size: 13.5px;
+  line-height: 1.5;
+  outline: none;
+  resize: none;
+  transition: border-color 0.16s ease;
+}
+
+.url-box::placeholder {
+  color: var(--text-dim, #8e8e93);
+}
+
+.url-box:focus {
+  border-color: var(--accent, #10b981);
+}
+
+.icon-picker {
+  display: flex;
+  gap: 18px;
+  margin-top: 10px;
+}
+
+.icon-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-soft, #565664);
+  font-size: 12.5px;
+}
+
+.choice-box {
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  overflow: hidden;
+  border-radius: 11px;
+  transition: box-shadow 0.16s ease;
+}
+
+.choice-box.tinted {
+  background: var(--surface-2, rgba(0, 0, 0, 0.05));
+}
+
+.choice-box.local {
+  border: 1px dashed var(--border-strong, rgba(0, 0, 0, 0.16));
+  color: var(--text-dim, #8e8e93);
+}
+
+.choice-box.local img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.choice-box.local svg {
+  width: 20px;
+  height: 20px;
+}
+
+.icon-choice.on .choice-box {
+  outline: 2px solid var(--text-soft, #565664);
+  outline-offset: 2px;
+}
+
+.icon-choice.on .choice-label {
+  color: var(--text, #1c1c1e);
+}
+
+.icon-config {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 16px 16px 18px;
+  border-radius: 10px;
+  background: var(--surface-2, rgba(0, 0, 0, 0.05));
+}
+
+.mini-label {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--text-soft, #565664);
+  font-size: 12.5px;
+}
+
+.icon-config .input-underline {
+  height: 32px;
+  border-bottom-color: var(--border, rgba(0, 0, 0, 0.1));
+}
+
+.slider-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 32px;
+}
+
+.slider-row .ui-range {
+  flex: 1;
+  accent-color: var(--text-soft, #565664);
+}
+
+.slider-value {
+  min-width: 22px;
+  text-align: right;
+  color: var(--text, #1c1c1e);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
 }
 
 .swatches {
   display: flex;
   flex-wrap: wrap;
-  gap: 9px;
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
 }
 
 .swatch {
-  width: 22px;
-  height: 22px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
   border-radius: 50%;
-  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08);
+  color: #fff;
+  transition: transform 0.14s ease;
 }
 
-.swatch.on {
-  box-shadow: 0 0 0 2px var(--surface-raised, #fff), 0 0 0 4px currentColor;
+.swatch:hover {
+  transform: scale(1.08);
+}
+
+.swatch svg {
+  width: 14px;
+  height: 14px;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.25));
+}
+
+.swatch.rainbow {
+  background: conic-gradient(from 0deg, #ff3b30, #ff9500, #ffcc00, #34c759, #00c7be, #007aff, #5856d6, #ff2d55, #ff3b30);
+}
+
+.sr-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
 }
 
 .error {
@@ -412,19 +781,43 @@ function submit(): void {
   font-size: 12px;
 }
 
-.confirm {
+.actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 22px;
+}
+
+.confirm,
+.cancel {
   width: 100%;
-  height: 40px;
-  border-radius: 10px;
-  background: var(--accent, #4f7cff);
-  color: #fff;
-  font-size: 13px;
-  font-weight: 600;
+  height: 42px;
+  border-radius: 8px;
+  font-size: 14px;
+  transition: filter 0.16s ease, background 0.16s ease;
+}
+
+.confirm {
+  background: var(--search-submit-bg, #1c1c1e);
+  color: var(--search-submit-fg, #fff);
+}
+
+.confirm:hover {
+  filter: brightness(1.12);
 }
 
 .confirm:disabled {
   opacity: 0.45;
   cursor: not-allowed;
+}
+
+.cancel {
+  background: var(--surface-2, rgba(0, 0, 0, 0.05));
+  color: var(--text-soft, #565664);
+}
+
+.cancel:hover {
+  background: var(--surface-3, rgba(0, 0, 0, 0.09));
 }
 
 .fade-enter-active,

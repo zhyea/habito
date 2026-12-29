@@ -39,3 +39,31 @@ export async function fileToDataUrl(file: File, maxSide = 2200, quality = 0.82):
   ctx.drawImage(image, 0, 0, width, height)
   return canvas.toDataURL('image/jpeg', quality)
 }
+
+/** 图标最大 128px；超过上限的 SVG 直接拒绝，由调用方提示换图 */
+const ICON_MAX_SVG_LENGTH = 512 * 1024
+
+/**
+ * 本地图标转 dataURL：等比缩进 128×128 透明画布并输出 PNG，
+ * 保证体积小、保留透明通道；SVG 体积不大时保留矢量。
+ */
+export async function fileToIconDataUrl(file: File, size = 128): Promise<string> {
+  const raw = await readAsDataUrl(file)
+  if (file.type === 'image/svg+xml') {
+    if (raw.length <= ICON_MAX_SVG_LENGTH) return raw
+    throw new Error('图标文件过大')
+  }
+
+  const image = await loadImage(raw)
+  const canvas = document.createElement('canvas')
+  canvas.width = size
+  canvas.height = size
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return raw
+  const scale = Math.min(size / image.width, size / image.height, 1)
+  const width = Math.max(1, Math.round(image.width * scale))
+  const height = Math.max(1, Math.round(image.height * scale))
+  ctx.imageSmoothingQuality = 'high'
+  ctx.drawImage(image, (size - width) / 2, (size - height) / 2, width, height)
+  return canvas.toDataURL('image/png')
+}

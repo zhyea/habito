@@ -3,13 +3,18 @@ import type { Habit, HabitoState, Records, SearchBoxSettings, Settings } from '.
 import { addDays, toKey } from '../lib/date'
 import { applyBumps, BUMPS_KEY, type Bumps, emptyBumps, readBumps, writeBumps } from '../lib/bumps'
 import { DEFAULT_REMINDER, defaultHabitReminder, normalizeTime } from '../lib/reminder'
-import { allEngines, normalizeCustomEngines } from '../lib/search'
+import {
+  DEFAULT_ADDED_ENGINES,
+  DEFAULT_ENGINE_ID,
+  allEngines,
+  normalizeAddedEngines,
+  normalizeCustomEngines,
+} from '../lib/search'
 import { loadState, reviveArray, saveState } from '../lib/storage'
 
 export const MAX_HABITS = 8
 
 export const DEFAULT_SETTINGS: Settings = {
-  theme: 'auto',
   background: {
     kind: 'preset',
     presetId: 'aurora',
@@ -33,7 +38,8 @@ export const DEFAULT_SETTINGS: Settings = {
   },
   showClock: true,
   weekStart: 1,
-  searchEngine: 'bing',
+  searchEngine: DEFAULT_ENGINE_ID,
+  addedEngines: [...DEFAULT_ADDED_ENGINES],
   customEngines: [],
   locale: 'auto',
   reminder: { ...DEFAULT_REMINDER },
@@ -56,26 +62,12 @@ export const state = reactive<HabitoState>({
     background: { ...DEFAULT_SETTINGS.background },
     reminder: { ...DEFAULT_SETTINGS.reminder },
     search: { ...DEFAULT_SETTINGS.search },
+    addedEngines: [...DEFAULT_SETTINGS.addedEngines],
     customEngines: [],
   },
 })
 
 export const loaded = ref(false)
-
-const media = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-  ? window.matchMedia('(prefers-color-scheme: dark)')
-  : null
-
-export const prefersDark = ref(media ? media.matches : false)
-
-media?.addEventListener('change', event => {
-  prefersDark.value = event.matches
-})
-
-export const resolvedTheme = computed<'light' | 'dark'>(() => {
-  if (state.settings.theme === 'auto') return prefersDark.value ? 'dark' : 'light'
-  return state.settings.theme
-})
 
 export const activeHabits = computed<Habit[]>(() => {
   const id = state.settings.activeHabitId
@@ -86,7 +78,8 @@ export const activeHabits = computed<Habit[]>(() => {
   return state.habits
 })
 
-export const surfaceBase = computed(() => (resolvedTheme.value === 'dark' ? '#18181b' : '#ffffff'))
+/** 界面固定浅色，热力图混色基准随之固定为白底 */
+export const surfaceBase = '#ffffff'
 
 function clampGoal(value: number): number {
   const n = Math.round(Number(value) || 1)
@@ -174,19 +167,29 @@ function applySettings(next: Settings): void {
   Object.assign(state.settings.background, next.background)
   Object.assign(state.settings.reminder, next.reminder)
   Object.assign(state.settings.search, clampSearchStyle({ ...DEFAULT_SETTINGS.search, ...next.search }))
+  // 旧存档里的 theme 字段已随深色模式一起废弃，合并前剔掉，避免残留在新存档里
+  const { theme: _legacyTheme, ...rest } = next as Settings & { theme?: unknown }
   // 就地替换数组内容，保持引用；旧存档里可能是数字键对象或脏数据
-  const customEngines = normalizeCustomEngines(next.customEngines)
+  const customEngines = normalizeCustomEngines(rest.customEngines)
+  const addedEngines = normalizeAddedEngines(rest.addedEngines)
+  // 至少保留一个引擎可选，避免删空后搜索没有出口
+  if (!addedEngines.length && !customEngines.length) addedEngines.push(...DEFAULT_ADDED_ENGINES)
   state.settings.customEngines.splice(0, state.settings.customEngines.length, ...customEngines)
+  state.settings.addedEngines.splice(0, state.settings.addedEngines.length, ...addedEngines)
   Object.assign(state.settings, {
-    ...next,
+    ...rest,
     background: state.settings.background,
     reminder: state.settings.reminder,
     search: state.settings.search,
+    addedEngines: state.settings.addedEngines,
     customEngines: state.settings.customEngines,
   })
-  // 存档指向已删除的引擎时回落到默认，不能留一个查不到的 id
-  if (!allEngines(state.settings.customEngines).some(engine => engine.id === state.settings.searchEngine)) {
-    state.settings.searchEngine = DEFAULT_SETTINGS.searchEngine
+  // 存档指向未添加/已删除的引擎时回落：优先默认引擎，否则第一个可用引擎
+  const available = allEngines(state.settings.customEngines, state.settings.addedEngines)
+  if (!available.some(engine => engine.id === state.settings.searchEngine)) {
+    state.settings.searchEngine = available.some(engine => engine.id === DEFAULT_ENGINE_ID)
+      ? DEFAULT_ENGINE_ID
+      : (available[0]?.id ?? DEFAULT_ENGINE_ID)
   }
 }
 
@@ -403,7 +406,7 @@ export function clearAllRecords(): void {
 }
 
 /**
- * 恢复默认设置：主题、背景、卡片、搜索框、提醒都回到出厂值。
+ * 恢复默认设置：背景、卡片、搜索框、提醒都回到出厂值。
  * 习惯与打卡记录不在此列，避免一次误点抹掉数据；demo 是数据状态标记，也一并保留。
  */
 export function resetSettings(): void {

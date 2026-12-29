@@ -1,17 +1,19 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { faviconFor, hasManualIcon, type SearchEngine } from '../lib/search'
+import { faviconFor, hasManualIcon, isLocalIcon, type SearchEngine } from '../lib/search'
 import { peekIcon, resolveIcon } from '../lib/engine-icons'
 
 const props = withDefaults(defineProps<{ engine: SearchEngine; size?: number }>(), { size: 22 })
 
 const dataUrl = ref<string | null>(null)
 const src = computed(() => faviconFor(props.engine))
-/** 手动设置的图标优先于自动获取的 favicon；两者都没有时显示名称首字 */
-const manual = computed(() => hasManualIcon(props.engine))
-const showIcon = computed(() => !manual.value && !!dataUrl.value)
+/** 本地图片图标独占优先级最高；其次是手动文字/纯色，再是自动 favicon */
+const localIcon = computed(() => (isLocalIcon(props.engine.icon) ? props.engine.icon : ''))
+const manual = computed(() => !localIcon.value && hasManualIcon(props.engine))
+const showIcon = computed(() => !localIcon.value && !manual.value && !!dataUrl.value)
 
-const manualText = computed(() => props.engine.iconText?.trim() || props.engine.glyph)
+/** 手动图标没填文字时是纯色块，不再用名称首字兜底 */
+const manualText = computed(() => props.engine.iconText?.trim() ?? '')
 const manualFontSize = computed(() => {
   const base = props.engine.iconFontSize ?? 30
   return Math.max(9, Math.min(props.size * 0.92, Math.round(props.size * base / 36)))
@@ -21,11 +23,11 @@ let requestId = 0
 
 /** 只取缓存里的 data URL：命中不发请求，未命中才由 resolveIcon 抓一次并落盘 */
 watch(
-  [src, manual],
-  async ([url, isManual]) => {
+  [src, manual, localIcon],
+  async ([url, isManual, inline]) => {
     const id = ++requestId
     dataUrl.value = null
-    if (isManual || !url) return
+    if (isManual || inline || !url) return
 
     const cached = peekIcon(url)
     if (cached !== undefined) {
@@ -47,12 +49,12 @@ watch(
       width: `${size}px`,
       height: `${size}px`,
       borderRadius: `${Math.max(5, Math.round(size * 0.27))}px`,
-      background: manual ? (engine.iconColor || engine.color) : showIcon ? 'transparent' : engine.color,
-      borderColor: showIcon ? 'transparent' : 'rgba(0, 0, 0, 0.07)',
+      background: localIcon ? 'transparent' : manual ? (engine.iconColor || engine.color) : showIcon ? 'transparent' : engine.color,
+      borderColor: localIcon || showIcon ? 'transparent' : 'rgba(0, 0, 0, 0.07)',
     }"
     aria-hidden="true"
   >
-    <img v-if="showIcon" :src="dataUrl ?? undefined" alt="" decoding="async" />
+    <img v-if="localIcon || showIcon" :src="localIcon || dataUrl || undefined" alt="" decoding="async" />
     <span
       v-else
       class="glyph"

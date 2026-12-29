@@ -37,7 +37,7 @@ const blocks = computed(() =>
   recentMonths(now.value, props.monthCount ?? 12, state.settings.weekStart).map(block => {
     const cells = block.days.map(date => {
       const key = toKey(date)
-      const color = dayColor(key, activeHabits.value, state.records, surfaceBase.value)
+      const color = dayColor(key, activeHabits.value, state.records, surfaceBase)
       return {
         key,
         day: date.getDate(),

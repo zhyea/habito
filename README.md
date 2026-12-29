@@ -10,8 +10,8 @@ TypeScript + Vue 3 + Vite，Manifest V3，无后端；搜索引擎图标只在�
 | 能力 | 说明 |
 | --- | --- |
 | 独占新标签页 | `chrome_url_overrides.newtab` 接管 `Ctrl/Cmd + T` |
-| 右侧配置抽屉 | 模式、布局、背景、卡片外观、搜索、语言、习惯、数据，一屏可调 |
-| 顶部搜索框 | 可切换 Bing / 百度 / Google / DuckDuckGo，也能从引擎条「+ 添加」打开独立面板新增引擎；图标优先级为手动设置（文字/字号/颜色）→ 已缓存的站点 favicon → 名称首字；favicon 抓到一次就存本地，不再实时联网；输入域名或完整 URL 直接跳转 |
+| 右侧配置抽屉 | 背景、卡片外观、搜索、语言、习惯、数据，一屏可调（界面固定浅色） |
+| 顶部搜索框 | 可切换已添加的内置引擎（默认百度 / 必应）与自定义引擎；「+ 添加」打开面板，默认页可添加雅虎 / Yandex / DuckDuckGo / 360搜索 / 搜狗 / YandexRU，自定义页可填名称与地址并选纯色图标（文字 / 字号 / 颜色）或本地图标；图标优先级为本地图标 → 手动文字/纯色 → 已缓存的站点 favicon → 名称首字 |
 | GitHub 风格热力图 | 最近 53 周 × 7 天，月份轴、星期轴、悬浮详情、点击补记 |
 | 每习惯独立配色 | 颜色深浅表示当天迭代次数（以「次/天」目标归一化为 4 档），多习惯按次数权重混色 |
 | 整页日历模式 | 近 12 个月月历铺满整页，日期数字 + 热力底色，6 列自适应 |
@@ -34,7 +34,7 @@ TypeScript + Vue 3 + Vite，Manifest V3，无后端；搜索引擎图标只在�
 
 阿拉伯语下整页 `dir=rtl`：抽屉从左滑入、滑块填充从右往左、开关开启态朝左、工具栏贴左边；日期与月份名一律走 `Intl`，不用手写 10 份月份/星期表。
 
-| 整页日历 | 深色 + 设置抽屉 |
+| 整页日历 | 设置抽屉 |
 | --- | --- |
 | ![整页日历](docs/preview-calendar.png) | ![抽屉](docs/preview-drawer.png) |
 
@@ -71,7 +71,7 @@ npm run dev        # 浏览器预览（chrome.storage 不可用，自动回落�
 npm run preview    # 预览构建产物 dist/（http://localhost:5199）
 npm run typecheck  # vue-tsc --noEmit
 npm run build      # 类型检查 + 界面构建 + 后台构建 → dist/
-npm run verify     # 161 项契约与行为断言：产物契约 23 + 提醒逻辑 26 + 后台冒烟 15 + 存储 22 + 分享统计 22 + 搜索引擎 42 + 图标缓存 11
+npm run verify     # 188 项契约与行为断言：产物契约 23 + 提醒逻辑 26 + 后台冒烟 15 + 存储 22 + 分享统计 22 + 搜索引擎 69 + 图标缓存 11
 npm run icons      # 重新生成 public/icons 下的 PNG 图标
 ```
 
@@ -88,7 +88,12 @@ npm run icons      # 重新生成 public/icons 下的 PNG 图标
 
 ## 自定义搜索引擎
 
-引擎条末尾的「+ 添加」（或抽屉「通用 · 搜索引擎」里的同名按钮）打开添加面板：填名称与搜索地址，地址用 `%s` 标记关键词位置，例如 `https://example.com/search?q=%s`。图标分「默认 / 自定义」两栏——默认栏可选 8 款预设或「自动获取」；自定义栏可调图标文字、字号、颜色，实时预览。优先级是手动图标 → 已缓存的站点 favicon → 名称首字，最多 12 个，可随时删除。
+引擎条末尾的「+ 添加」（或抽屉「通用 · 搜索引擎」里的同名按钮）打开添加面板，分「默认 / 自定义」两栏：
+
+- **默认**：内置引擎目录（百度、必应、雅虎、Yandex、DuckDuckGo、360搜索、搜狗、YandexRU），带简介与「添加 / 已添加」按钮；初始只有百度、必应已添加，其余点「添加」后才进入引擎列表（齿轮抽屉里可删除，至少保留一个引擎）。
+- **自定义**：填名称与搜索地址（用 `%s` 标记关键词位置，例如 `https://example.com/search?q=%s`），图标可选「纯色图标」（图标文字、字体大小 12~48、颜色预设或自定义取色）或「本地图标」（选本地图片自动缩到 128px PNG 后以 data URL 存入本地设置），最多 12 个。
+
+图标优先级：本地图标 → 手动文字 / 纯色 → 已缓存的站点 favicon → 名称首字。
 
 自动获取的 favicon 只抓一次：转成 data URL 写入 `chrome.storage.local`（键 `habito:engine-icons:v1`），之后所有引擎条、搜索框、设置抽屉都读这份缓存，不再发网络请求。同一 URL 的并发挂载共用一次抓取；抓失败的记录保留 24 小时，期间不会反复重试。
 
@@ -108,14 +113,14 @@ npm run icons      # 重新生成 public/icons 下的 PNG 图标
 - 通知按钮产生的 +1 走独立增量桶 `habito:bumps:v1`，页面加载 / 运行时会合并并扣减，不会和主状态互相覆盖
 - 首次安装会生成 3 个习惯 + 近一年的示例数据，抽屉「数据」里可一键清空
 - 支持导出 / 导入 JSON 备份；本地背景图会压缩为 JPEG 后存入扩展存储
-- 分享卡片**不读取本地背景图**，只用主题底色与习惯色光晕：绘制要保持同步（`navigator.share` 依赖用户激活），也避免把私人图片顺手分享出去
+- 分享卡片**不读取本地背景图**，只用浅色底与习惯色光晕：绘制要保持同步（`navigator.share` 依赖用户激活），也避免把私人图片顺手分享出去
 - 所有设置改动按 350ms 防抖落盘，刷新与重开标签页都能恢复
 
 ## 设计要点
 
 - **单色热力填充**：一天的格子只用一个颜色——各习惯按「当天次数 / 每日目标」取深浅档位，再以次数为权重混合。既保留习惯配色，又不会在小格子里切出碎片。
 - **两种视图分工**：紧凑视图看全年趋势（53 周），整页日历看具体日期与当月总量。
-- **玻璃卡片**：透明度 / 磨砂 / 背景模糊 / 暗化都可调；深色模式额外压暗一档保证文字对比度。
+- **玻璃卡片**：透明度 / 磨砂 / 背景模糊 / 暗化都可调。
 - **状态就地合并**：`state.settings` 与 `settings.background` 始终复用同一对象引用，避免子组件在 setup 期捕获到被替换的旧对象。
 - **文案与日期分离**：`lib/date.ts` 只算周网格、月份槽位、月历区块，输出纯数字；所有文案与格式化集中在 `i18n/`，`MESSAGES` 以中文基准字典推导 `MessageKey`，其余 9 种语言用 `Record<MessageKey, string>` 强制 key 完整。
 
@@ -127,8 +132,8 @@ src/
   background.ts             MV3 后台：每分钟 tick、发通知、通知按钮 +1
   components/
     SearchBar.vue           顶部搜索（引擎可选，图标自动获取）
-    EngineIcon.vue          引擎图标：手动图标 → favicon → 名称首字
-    AddEnginePanel.vue      添加搜索引擎面板（默认 / 自定义图标）
+    EngineIcon.vue          引擎图标：本地图标 → 文字/纯色 → favicon → 名称首字
+    AddEnginePanel.vue      添加搜索引擎面板（默认引擎目录 / 自定义引擎表单）
     ContributionGraph.vue   紧凑热力图（53 周，月份轴随宽度对齐）
     MonthCalendar.vue       整页月历（12 个月，6 列自适应）
     HabitChips.vue          习惯胶囊：筛选 + 今日 +1
@@ -162,7 +167,7 @@ scripts/
   verify-reminder.mjs       提醒判定纯逻辑断言（26 项）
   verify-background.mjs     mock chrome 真跑 background.js 的冒烟（15 项）
   verify-share.mjs          分享统计纯逻辑断言（22 项）
-  verify-search.mjs         搜索引擎 / 图标 / 自定义引擎断言（42 项）
+  verify-search.mjs         搜索引擎目录 / 已添加引擎 / 本地图标 / 自定义引擎断言（69 项）
   verify-engine-icons.mjs   图标缓存行为断言（11 项：抓一次、不重复请求、落盘命中）
 vite.background.config.ts   后台单文件构建（inlineDynamicImports）
 public/manifest.json        MV3 清单

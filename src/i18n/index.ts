@@ -20,6 +20,17 @@ export function t(key: MessageKey, params?: Record<string, string | number>): st
   return translate(locale.value, key, params)
 }
 
+/** 引擎显示名：内置引擎跟随界面语言，自定义引擎用自己存的名字 */
+export function engineLabel(engine: { id: string; name: string; custom?: boolean }): string {
+  if (engine.custom) return engine.name
+  return t(`search.engine.${engine.id}` as MessageKey)
+}
+
+/** 内置引擎简介（添加面板的默认列表用） */
+export function engineDescription(engine: { id: string }): string {
+  return t(`search.engine.desc.${engine.id}` as MessageKey)
+}
+
 export { MESSAGES, translate }
 
 /* ---------------- 数字 ---------------- */

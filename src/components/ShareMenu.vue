@@ -4,7 +4,7 @@ import { formatDateLabel, formatMonthShort, formatNumber, isRtl, t, weekdayTiny 
 import { toKey } from '../lib/date'
 import { computeStats, shareFileName, shareRange } from '../lib/share'
 import { canShareFiles, canvasToBlob, createShareCanvas, type ShareCardInput } from '../lib/share-card'
-import { activeHabits, resolvedTheme, state } from '../store/habito'
+import { activeHabits, state } from '../store/habito'
 
 const props = defineProps<{ open: boolean }>()
 const emit = defineEmits<{
@@ -49,7 +49,6 @@ function buildInput(): ShareCardInput {
     records: state.records,
     today,
     weekStart: state.settings.weekStart,
-    theme: resolvedTheme.value,
     values: {
       total: formatNumber(stats.total),
       activeDays: formatNumber(stats.activeDays),

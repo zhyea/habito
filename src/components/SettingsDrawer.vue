@@ -1,22 +1,21 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
 import EngineIcon from './EngineIcon.vue'
-import { isRtl, locale, t } from '../i18n'
+import { engineLabel, isRtl, locale, t } from '../i18n'
 import { LOCALE_LABELS, SUPPORTED_LOCALES } from '../i18n/messages'
 import { BACKGROUND_PRESETS } from '../lib/backgrounds'
 import { toKey } from '../lib/date'
 import { fileToDataUrl } from '../lib/image'
 import { HABIT_COLORS } from '../lib/palette'
 import { minutesToTime, normalizeTime, reminderPoints } from '../lib/reminder'
-import { SEARCH_ENGINES, allEngines } from '../lib/search'
-import type { Habit, LocalePreference, Records, ThemeMode } from '../types'
+import { allEngines } from '../lib/search'
+import type { Habit, LocalePreference, Records } from '../types'
 import {
   MAX_HABITS,
   addHabit,
   clearAllRecords,
   removeHabit,
   resetSettings,
-  resolvedTheme,
   state,
 } from '../store/habito'
 
@@ -25,12 +24,6 @@ const emit = defineEmits<{
   (e: 'update:open', value: boolean): void
   (e: 'addEngine'): void
 }>()
-
-const themeOptions = computed<Array<{ value: ThemeMode; label: string }>>(() => [
-  { value: 'light', label: t('drawer.mode.light') },
-  { value: 'dark', label: t('drawer.mode.dark') },
-  { value: 'auto', label: t('drawer.mode.auto') },
-])
 
 /** 10 种语言 + 跟随浏览器，条目太多不适合分段控件，用下拉 */
 const localeOptions = computed<Array<{ value: LocalePreference; label: string }>>(() => [
@@ -71,20 +64,22 @@ const TAB_ICONS: Record<SettingsTab, string[]> = {
   ],
 }
 
-/** 引擎名跟随界面语言，和搜索框使用同一批 key；自定义引擎用自己存的名字 */
-const engineLabels = computed<Record<string, string>>(() => ({
-  bing: t('search.engine.bing'),
-  baidu: t('search.engine.baidu'),
-  google: t('search.engine.google'),
-  ddg: t('search.engine.ddg'),
-}))
+const engines = computed(() => allEngines(state.settings.customEngines, state.settings.addedEngines))
 
-const engines = computed(() => allEngines(state.settings.customEngines))
-
-/** 删掉当前选中的引擎时回落到默认引擎，避免搜索落到不存在的 id */
+/**
+ * 删除引擎（内置已添加项或自定义项）：至少保留一个引擎；
+ * 删掉当前选中的引擎时切到剩下的第一个。
+ */
 function removeEngine(id: string): void {
-  state.settings.customEngines = state.settings.customEngines.filter(engine => engine.id !== id)
-  if (state.settings.searchEngine === id) state.settings.searchEngine = SEARCH_ENGINES[0].id
+  const nextCustom = state.settings.customEngines.filter(engine => engine.id !== id)
+  const nextAdded = state.settings.addedEngines.filter(engineId => engineId !== id)
+  const remaining = allEngines(nextCustom, nextAdded)
+  if (!remaining.length) return
+  state.settings.customEngines = nextCustom
+  state.settings.addedEngines = nextAdded
+  if (!remaining.some(engine => engine.id === state.settings.searchEngine)) {
+    state.settings.searchEngine = remaining[0].id
+  }
 }
 
 /** 切分类时回到顶部，否则会带着上一个 tab 的滚动位置 */
@@ -340,30 +335,6 @@ function reminderPreview(habit: Habit): string {
             aria-labelledby="tab-appearance"
           >
             <section class="sec">
-              <div class="label">{{ t('drawer.mode') }}</div>
-              <div class="ui-seg">
-                <button
-                  v-for="option in themeOptions"
-                  :key="option.value"
-                  :class="{ on: state.settings.theme === option.value }"
-                  @click="state.settings.theme = option.value"
-                >
-                  {{ option.label }}
-                </button>
-              </div>
-
-              <div class="label">{{ t('drawer.layout') }}</div>
-              <div class="ui-seg">
-                <button :class="{ on: !state.settings.fullCalendar }" @click="state.settings.fullCalendar = false">
-                  {{ t('drawer.layout.compact') }}
-                </button>
-                <button :class="{ on: state.settings.fullCalendar }" @click="state.settings.fullCalendar = true">
-                  {{ t('drawer.layout.full') }}
-                </button>
-              </div>
-            </section>
-
-            <section class="sec">
               <div class="label">{{ t('drawer.background') }}</div>
               <div class="ui-seg">
                 <button :class="{ on: bg.kind === 'preset' }" @click="bg.kind = 'preset'">
@@ -442,7 +413,6 @@ function reminderPreview(habit: Habit): string {
                   @input="onBgDim"
                 />
               </div>
-              <p v-if="resolvedTheme === 'dark'" class="hint">{{ t('drawer.bg.dimHint') }}</p>
             </section>
 
             <section class="sec">
@@ -802,17 +772,17 @@ function reminderPreview(habit: Habit): string {
                   <button
                     class="engine-opt"
                     :class="{ on: state.settings.searchEngine === engine.id }"
-                    :aria-label="engineLabels[engine.id] ?? engine.name"
+                    :aria-label="engineLabel(engine)"
                     @click="state.settings.searchEngine = engine.id"
                   >
                     <EngineIcon :engine="engine" :size="26" />
-                    <span>{{ engineLabels[engine.id] ?? engine.name }}</span>
+                    <span>{{ engineLabel(engine) }}</span>
                   </button>
                   <button
-                    v-if="engine.custom"
+                    v-if="engines.length > 1"
                     class="engine-remove"
                     type="button"
-                    :aria-label="t('drawer.search.customRemove', { name: engine.name })"
+                    :aria-label="t('drawer.search.customRemove', { name: engineLabel(engine) })"
                     @click="removeEngine(engine.id)"
                   >
                     ×
@@ -932,20 +902,21 @@ html[dir='rtl'] .drawer {
   display: none;
 }
 
-/* 图标在上、文字在下，和 Infinity 顶部 tab 的组织方式一致 */
+/* 图标在左、文字在右 */
 .tabs > button {
   position: relative;
   display: flex;
   flex: 1;
   min-width: 68px;
-  flex-direction: column;
+  flex-direction: row;
   align-items: center;
   justify-content: center;
-  gap: 5px;
-  height: 58px;
-  padding: 6px 4px 0;
+  gap: 6px;
+  height: 42px;
+  padding: 0 8px;
   font-size: 11.5px;
   font-weight: 600;
+  white-space: nowrap;
   color: var(--text-dim);
   transition: color 0.16s ease;
 }

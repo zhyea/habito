@@ -7,7 +7,7 @@ export interface SearchEngine {
   color: string
   /** 图标内的单字标记，favicon 抓不到时兜底 */
   glyph: string
-  /** 显式图标地址；缺省时按 url 的 origin 自动拼 /favicon.ico */
+  /** 显式图标地址：内置可填远程地址；自定义可存本地图片 data URL */
   icon?: string
   /** 用户自定义引擎标记 */
   custom?: boolean
@@ -22,6 +22,7 @@ export interface SearchEngine {
 export interface CustomEngineInput {
   name?: unknown
   url?: unknown
+  icon?: unknown
   iconText?: unknown
   iconFontSize?: unknown
   iconColor?: unknown
@@ -30,22 +31,48 @@ export interface CustomEngineInput {
 export const ICON_FONT_MIN = 12
 export const ICON_FONT_MAX = 48
 export const DEFAULT_ICON_FONT = 30
+/** 自定义引擎本地图标 data URL 上限，超出的不写进设置存档 */
+export const MAX_ICON_DATA_URL = 512 * 1024
 
+/**
+ * 内置引擎目录（照 Infinity 截图：百度、必应、雅虎、Yandex、DuckDuckGo、360搜索、搜狗、YandexRU）。
+ * 只有加进 settings.addedEngines 的才出现在引擎条与设置栅格里。
+ */
 export const SEARCH_ENGINES: SearchEngine[] = [
-  { id: 'bing', name: '必应', url: 'https://www.bing.com/search?q=', color: '#0f7fa8', glyph: 'B' },
   { id: 'baidu', name: '百度', url: 'https://www.baidu.com/s?wd=', color: '#2b35dd', glyph: '百' },
-  { id: 'google', name: 'Google', url: 'https://www.google.com/search?q=', color: '#4285f4', glyph: 'G' },
+  { id: 'bing', name: '必应', url: 'https://www.bing.com/search?q=', color: '#0f7fa8', glyph: 'B' },
+  { id: 'yahoo', name: '雅虎', url: 'https://search.yahoo.com/search?p=', color: '#5f01d1', glyph: 'Y' },
+  { id: 'yandex', name: 'Yandex', url: 'https://yandex.com/search/?text=', color: '#fc3f1d', glyph: 'Y' },
   { id: 'ddg', name: 'DuckDuckGo', url: 'https://duckduckgo.com/?q=', color: '#de5833', glyph: 'D' },
+  { id: 'so360', name: '360搜索', url: 'https://www.so.com/s?q=', color: '#16a34a', glyph: '3' },
+  { id: 'sogou', name: '搜狗', url: 'https://www.sogou.com/web?query=', color: '#ff6a00', glyph: '搜' },
+  { id: 'yandexru', name: 'YandexRU', url: 'https://yandex.ru/search/?text=', color: '#fc3f1d', glyph: 'Y' },
 ]
+
+/** 默认已添加的内置引擎：截图里只有百度、必应是已添加状态 */
+export const DEFAULT_ADDED_ENGINES = ['baidu', 'bing']
+/** 默认选中 / 无效 id 回落用的引擎 */
+export const DEFAULT_ENGINE_ID = 'bing'
 
 export const MAX_CUSTOM_ENGINES = 12
 
 /** 自定义引擎兜底色，按地址稳定取色，避免每次刷新颜色都变 */
 const CUSTOM_COLORS = ['#4f7cff', '#12b886', '#8b5cf6', '#f59e0b', '#ec4899', '#0ea5e9', '#ef4444']
 
-/** 内置 + 自定义，所有需要展示/选择引擎的地方共用这一份顺序 */
-export function allEngines(customEngines: SearchEngine[] = []): SearchEngine[] {
-  return [...SEARCH_ENGINES, ...customEngines]
+/** 已添加的内置引擎（按目录顺序）+ 自定义引擎，所有需要展示/选择引擎的地方共用这一份顺序 */
+export function allEngines(
+  customEngines: SearchEngine[] = [],
+  addedEngines: string[] = DEFAULT_ADDED_ENGINES,
+): SearchEngine[] {
+  const added = new Set(addedEngines)
+  return [...SEARCH_ENGINES.filter(engine => added.has(engine.id)), ...customEngines]
+}
+
+/** 清理存档里的已添加引擎：只保留目录内 id、去重，并恢复目录顺序 */
+export function normalizeAddedEngines(input: unknown): string[] {
+  if (!Array.isArray(input)) return [...DEFAULT_ADDED_ENGINES]
+  const wanted = new Set(input.filter((id): id is string => typeof id === 'string'))
+  return SEARCH_ENGINES.filter(engine => wanted.has(engine.id)).map(engine => engine.id)
 }
 
 /**
@@ -63,9 +90,18 @@ export function faviconFor(engine: SearchEngine): string {
   }
 }
 
-/** 手动图标是否生效：设了文字或颜色就算手动，没设则走自动 favicon */
+/** 本地图标 data URL 校验：只收 base64 的 image/*，并限制体积 */
+export function isLocalIcon(icon: unknown): icon is string {
+  return (
+    typeof icon === 'string' &&
+    icon.length <= MAX_ICON_DATA_URL &&
+    /^data:image\/[a-z0-9.+-]+;base64,[a-z0-9+/=]+$/i.test(icon)
+  )
+}
+
+/** 手动图标是否生效：本地图片、文字或颜色任一存在就走手动分支 */
 export function hasManualIcon(engine: SearchEngine): boolean {
-  return !!engine.iconText?.trim() || isHexColor(engine.iconColor)
+  return isLocalIcon(engine.icon) || !!engine.iconText?.trim() || isHexColor(engine.iconColor)
 }
 
 function isHexColor(value: unknown): value is string {
@@ -118,7 +154,10 @@ export function normalizeCustomEngine(
     engine.name.toLowerCase() === name.toLowerCase() || engineKey(engine) === key,
   )) return null
 
+  // 本地图标独占图标位：选了图片就不再叠文字/纯色底
+  const icon = isLocalIcon(input.icon) ? input.icon : undefined
   const iconText = normalizeIconText(input.iconText)
+  const iconColor = isHexColor(input.iconColor) ? input.iconColor : undefined
   return {
     id: `custom-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
     name,
@@ -126,9 +165,10 @@ export function normalizeCustomEngine(
     color: stableColor(url),
     glyph: Array.from(name)[0]?.toUpperCase() ?? '?',
     custom: true,
-    iconText: iconText || undefined,
+    icon,
+    iconText: icon ? undefined : (iconText || undefined),
     iconFontSize: normalizeIconFontSize(input.iconFontSize),
-    iconColor: isHexColor(input.iconColor) ? input.iconColor : undefined,
+    iconColor: icon ? undefined : iconColor,
   }
 }
 
@@ -143,6 +183,7 @@ export function normalizeCustomEngines(input: unknown): SearchEngine[] {
     if (!normalized) continue
     const id = typeof raw.id === 'string' && raw.id.startsWith('custom-') ? raw.id : normalized.id
     if (result.some(engine => engine.id === id)) continue
+    const icon = isLocalIcon(raw.icon) ? raw.icon : undefined
     result.push({
       ...normalized,
       id,
@@ -150,9 +191,10 @@ export function normalizeCustomEngines(input: unknown): SearchEngine[] {
       glyph: typeof raw.glyph === 'string' && raw.glyph.length > 0 && raw.glyph.length <= 2
         ? raw.glyph
         : normalized.glyph,
-      iconText: normalizeIconText(raw.iconText) || undefined,
+      icon,
+      iconText: icon ? undefined : (normalizeIconText(raw.iconText) || undefined),
       iconFontSize: normalizeIconFontSize(raw.iconFontSize),
-      iconColor: isHexColor(raw.iconColor) ? raw.iconColor : undefined,
+      iconColor: icon ? undefined : (isHexColor(raw.iconColor) ? raw.iconColor : undefined),
     })
   }
   return result
@@ -162,12 +204,19 @@ export function normalizeCustomEngines(input: unknown): SearchEngine[] {
  * 解析搜索框输入：完整 URL / 域名直接跳转，其余交给选择的搜索引擎。
  * 自定义引擎的 %s 会被关键词替换；内置引擎继续用参数拼接。
  */
-export function buildTarget(query: string, engineId: string, customEngines: SearchEngine[] = []): string {
+export function buildTarget(
+  query: string,
+  engineId: string,
+  customEngines: SearchEngine[] = [],
+  addedEngines: string[] = DEFAULT_ADDED_ENGINES,
+): string {
   const text = query.trim()
   if (!text) return ''
   if (/^(https?:|file:|chrome:|extension:|about:)/i.test(text)) return text
   if (!/\s/.test(text) && /^[\w-]+(\.[\w-]+)+(\/[^\s]*)?$/.test(text)) return `https://${text}`
-  const engine = allEngines(customEngines).find(item => item.id === engineId) ?? SEARCH_ENGINES[0]
+  const engine = allEngines(customEngines, addedEngines).find(item => item.id === engineId)
+    ?? SEARCH_ENGINES.find(item => item.id === DEFAULT_ENGINE_ID)
+    ?? SEARCH_ENGINES[0]
   const encoded = encodeURIComponent(text)
   return engine.url.includes('%s') ? engine.url.replace(/%s/g, encoded) : engine.url + encoded
 }

@@ -11,7 +11,7 @@ import ShareMenu from './components/ShareMenu.vue'
 import { presetCss } from './lib/backgrounds'
 import { buildTarget } from './lib/search'
 import { isRtl, locale, t } from './i18n'
-import { initHabito, loaded, resolvedTheme, state } from './store/habito'
+import { initHabito, loaded, state } from './store/habito'
 
 const drawerOpen = ref(false)
 const addEngineOpen = ref(false)
@@ -50,9 +50,7 @@ const bgStyle = computed<Record<string, string>>(() => {
 })
 
 const dimStyle = computed<Record<string, string>>(() => {
-  const base = state.settings.background.dim
-  // 深色模式下压暗背景，避免亮色渐变把浅色文字冲掉
-  const dim = resolvedTheme.value === 'dark' ? Math.min(0.92, base + 0.42) : base
+  const dim = state.settings.background.dim
   return {
     background: `linear-gradient(180deg, rgba(0,0,0,${(dim * 0.6).toFixed(3)}) 0%, rgba(0,0,0,${dim.toFixed(3)}) 100%)`,
   }
@@ -60,7 +58,6 @@ const dimStyle = computed<Record<string, string>>(() => {
 
 watchEffect(() => {
   const root = document.documentElement
-  root.dataset.theme = resolvedTheme.value
   // 阿拉伯语 / 希伯来语等从右往左书写，整页方向随之切换
   root.dir = isRtl.value ? 'rtl' : 'ltr'
   root.lang = locale.value
@@ -75,7 +72,12 @@ watchEffect(() => {
 })
 
 function onSearch(query: string): void {
-  const target = buildTarget(query, state.settings.searchEngine, state.settings.customEngines)
+  const target = buildTarget(
+    query,
+    state.settings.searchEngine,
+    state.settings.customEngines,
+    state.settings.addedEngines,
+  )
   if (target) window.location.href = target
 }
 

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import EngineIcon from './EngineIcon.vue'
-import { t } from '../i18n'
+import { engineLabel, t } from '../i18n'
 import { allEngines } from '../lib/search'
 import { loaded, state } from '../store/habito'
 
@@ -39,15 +39,8 @@ watch(
   { immediate: true },
 )
 
-const engineLabels = computed<Record<string, string>>(() => ({
-  bing: t('search.engine.bing'),
-  baidu: t('search.engine.baidu'),
-  google: t('search.engine.google'),
-  ddg: t('search.engine.ddg'),
-}))
-
-/** 内置 + 自定义，和设置抽屉用同一份列表与顺序 */
-const engines = computed(() => allEngines(state.settings.customEngines))
+/** 已添加的内置引擎 + 自定义，和设置抽屉用同一份列表与顺序 */
+const engines = computed(() => allEngines(state.settings.customEngines, state.settings.addedEngines))
 
 const currentEngine = computed(
   () => engines.value.find(engine => engine.id === state.settings.searchEngine) ?? engines.value[0],
@@ -184,7 +177,7 @@ defineExpose({ focus })
           @click="pickEngine(engine.id)"
         >
           <EngineIcon :engine="engine" :size="30" />
-          <span class="engine-name">{{ engineLabels[engine.id] ?? engine.name }}</span>
+          <span class="engine-name">{{ engineLabel(engine) }}</span>
         </button>
         <button
           class="engine-item add"
@@ -210,6 +203,14 @@ defineExpose({ focus })
 }
 
 .search {
+  /* 搜索框固定白底：内部墨色与控件配色不跟随明暗主题，保证白底可读 */
+  --search-ink: #17171c;
+  --search-ink-soft: #565664;
+  --search-ink-dim: #8b8b99;
+  --search-hover-bg: rgba(16, 16, 24, 0.06);
+  --search-border: rgba(16, 16, 24, 0.08);
+  --search-action-bg: #1c1c1e;
+  --search-action-fg: #ffffff;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -218,7 +219,8 @@ defineExpose({ focus })
   padding: 0 10px 0 9px;
   border-radius: var(--search-radius, 12px);
   background: var(--search-bg);
-  border: 1px solid var(--border);
+  border: 1px solid var(--search-border);
+  color: var(--search-ink);
   box-shadow: var(--shadow-card);
   -webkit-backdrop-filter: blur(var(--surface-blur)) saturate(160%);
   backdrop-filter: blur(var(--surface-blur)) saturate(160%);
@@ -252,13 +254,13 @@ defineExpose({ focus })
   height: 34px;
   padding: 0 5px 0 5px;
   border-radius: 9px;
-  color: var(--text-dim);
+  color: var(--search-ink-dim);
   transition: background 0.16s ease, color 0.16s ease;
 }
 
 .engine-btn:hover {
-  background: var(--surface-2);
-  color: var(--text-soft);
+  background: var(--search-hover-bg);
+  color: var(--search-ink-soft);
 }
 
 .caret {
@@ -286,7 +288,7 @@ defineExpose({ focus })
 }
 
 .input::placeholder {
-  color: var(--text-dim);
+  color: var(--search-ink-dim);
 }
 
 .clear {
@@ -296,13 +298,13 @@ defineExpose({ focus })
   height: 26px;
   flex: none;
   border-radius: 7px;
-  color: var(--text-dim);
+  color: var(--search-ink-dim);
   transition: background 0.16s ease, color 0.16s ease;
 }
 
 .clear:hover {
-  background: var(--surface-2);
-  color: var(--text);
+  background: var(--search-hover-bg);
+  color: var(--search-ink);
 }
 
 .clear svg {
@@ -323,8 +325,8 @@ defineExpose({ focus })
   height: 100%;
   flex: none;
   border-radius: 0 var(--search-radius, 12px) var(--search-radius, 12px) 0;
-  background: var(--search-submit-bg);
-  color: var(--search-submit-fg);
+  background: var(--search-action-bg);
+  color: var(--search-action-fg);
   transition: filter 0.16s ease, transform 0.16s ease;
 }
 

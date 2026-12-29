@@ -46,7 +46,7 @@ const cells = computed(() =>
       const key = toKey(date)
       return {
         key,
-        color: dayColor(key, activeHabits.value, state.records, surfaceBase.value),
+        color: dayColor(key, activeHabits.value, state.records, surfaceBase),
         sum: sumOn(key, activeHabits.value, state.records),
         future: key > todayKey.value,
         today: key === todayKey.value,

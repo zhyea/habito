@@ -2,16 +2,16 @@
 import { computed } from 'vue'
 import { t } from '../i18n'
 import { levelColor } from '../lib/color'
-import { activeHabits, resolvedTheme, surfaceBase } from '../store/habito'
+import { activeHabits, surfaceBase } from '../store/habito'
 
 const baseColor = computed(() => {
   if (activeHabits.value.length === 1) return activeHabits.value[0].color
-  return resolvedTheme.value === 'dark' ? '#8f7bff' : '#6c5ce7'
+  return '#6c5ce7'
 })
 
 function cellColor(level: number): string {
   if (level === 0) return 'var(--cell-empty)'
-  return levelColor(baseColor.value, level, surfaceBase.value)
+  return levelColor(baseColor.value, level, surfaceBase)
 }
 </script>
 

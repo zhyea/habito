@@ -32,7 +32,6 @@ export interface Habit {
 export type DayRecord = Record<string, number>
 export type Records = Record<string, DayRecord>
 
-export type ThemeMode = 'light' | 'dark' | 'auto'
 export type BackgroundKind = 'preset' | 'image' | 'color'
 
 /** 当前支持的界面语言（全球使用人数前 10 的自然语言） */
@@ -57,7 +56,7 @@ export interface SearchBoxSettings {
   radius: number
   /** 宽度比例 0.6 ~ 1，相对搜索区最大宽度 */
   width: number
-  /** 搜索框自身不透明度 0.4 ~ 1，与全局玻璃卡片透明度相乘 */
+  /** 搜索框自身不透明度 0.4 ~ 1，100% 时为纯白不透明 */
   opacity: number
   /** 是否投影 */
   shadow: boolean
@@ -72,7 +71,6 @@ export interface SearchBoxSettings {
 }
 
 export interface Settings {
-  theme: ThemeMode
   background: BackgroundSettings
   /** 玻璃卡片不透明度 0.25 ~ 1 */
   surfaceOpacity: number
@@ -82,7 +80,9 @@ export interface Settings {
   showClock: boolean
   weekStart: 0 | 1
   searchEngine: string
-  /** 用户自定义的搜索引擎，按添加顺序展示；图标按域名自动获取 */
+  /** 已添加的内置引擎 id（目录顺序）；未加入的内置引擎不出现在引擎条 */
+  addedEngines: string[]
+  /** 用户自定义的搜索引擎，按添加顺序展示；图标可用本地图片、文字/颜色或自动 favicon */
   customEngines: SearchEngine[]
   locale: LocalePreference
   reminder: ReminderSettings
