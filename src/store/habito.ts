@@ -6,7 +6,9 @@ import { DEFAULT_REMINDER, defaultHabitReminder, normalizeTime } from '../lib/re
 import {
   DEFAULT_ADDED_ENGINES,
   DEFAULT_ENGINE_ID,
+  SEARCH_STYLE_REVISION,
   allEngines,
+  migrateSearchDefaults,
   normalizeAddedEngines,
   normalizeCustomEngines,
 } from '../lib/search'
@@ -30,12 +32,13 @@ export const DEFAULT_SETTINGS: Settings = {
     width: 0.9,
     opacity: 1,
     shadow: true,
-    // 四项行为开关，默认值对齐参考图：胶囊白底、右侧深色搜索按钮、引擎条收起
+    // 四项行为开关，默认值对齐参考图：胶囊白底、左侧引擎图标、右侧深色搜索按钮
     hidden: false,
     keepQuery: false,
-    hideCategories: true,
+    hideCategories: false,
     hideSubmit: false,
   },
+  searchStyleRevision: SEARCH_STYLE_REVISION,
   showClock: true,
   weekStart: 1,
   searchEngine: DEFAULT_ENGINE_ID,
@@ -191,6 +194,9 @@ function applySettings(next: Settings): void {
       ? DEFAULT_ENGINE_ID
       : (available[0]?.id ?? DEFAULT_ENGINE_ID)
   }
+  // 旧存档的搜索框默认值升级为胶囊纯白 + 显示按钮/引擎条；靠 revision 只跑一次
+  const nextRevision = migrateSearchDefaults(state.settings.search, state.settings.searchStyleRevision)
+  if (nextRevision !== null) state.settings.searchStyleRevision = nextRevision
 }
 
 /** 老数据补 reminder 字段，并把非法时刻过滤掉 */
@@ -226,6 +232,11 @@ async function runInit(): Promise<void> {
       background: { ...DEFAULT_SETTINGS.background, ...(saved.settings.background ?? {}) },
       reminder: { ...DEFAULT_SETTINGS.reminder, ...(saved.settings.reminder ?? {}) },
       search: { ...DEFAULT_SETTINGS.search, ...(saved.settings.search ?? {}) },
+      // 旧存档没有版本号 → 视为 0，让 applySettings 里的迁移把旧默认值一次性升级；
+      // 不能直接用 DEFAULT_SETTINGS 的值，否则旧存档永远不迁移
+      searchStyleRevision: typeof saved.settings.searchStyleRevision === 'number'
+        ? saved.settings.searchStyleRevision
+        : 0,
     })
     if (state.settings.activeHabitId && !state.habits.some(h => h.id === state.settings.activeHabitId)) {
       state.settings.activeHabitId = null

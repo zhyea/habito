@@ -40,11 +40,13 @@ const {
   MAX_CUSTOM_ENGINES,
   MAX_ICON_DATA_URL,
   SEARCH_ENGINES,
+  SEARCH_STYLE_REVISION,
   allEngines,
   buildTarget,
   faviconFor,
   hasManualIcon,
   isLocalIcon,
+  migrateSearchDefaults,
   normalizeAddedEngines,
   normalizeCustomEngine,
   normalizeCustomEngines,
@@ -181,6 +183,24 @@ const many = Array.from({ length: MAX_CUSTOM_ENGINES + 5 }, (_, i) => ({
   url: `https://e${i}.test/?q=%s`,
 }))
 check('存档最多保留 12 个', normalizeCustomEngines(many).length === MAX_CUSTOM_ENGINES)
+
+/* ---- 旧存档搜索框默认值迁移 ---- */
+const legacy = { radius: 50, opacity: 0.64, hideSubmit: true, hideCategories: true }
+const migrated = migrateSearchDefaults(legacy, undefined)
+check(
+  '旧默认值一次性升级为胶囊纯白/显示按钮/显示引擎条',
+  migrated === SEARCH_STYLE_REVISION && legacy.radius === 100 && legacy.opacity === 1 && legacy.hideSubmit === false && legacy.hideCategories === false,
+  JSON.stringify(legacy),
+)
+check('迁移后 revision 已是最新，不再重复触发', migrateSearchDefaults(legacy, migrated) === null)
+
+const tuned = { radius: 60, opacity: 0.7, hideSubmit: false, hideCategories: true }
+const tunedRevision = migrateSearchDefaults(tuned, 0)
+check('用户手动调过的圆角/不透明度不被覆盖', tuned.radius === 60 && tuned.opacity === 0.7, JSON.stringify(tuned))
+check('未改过的开关仍随迁移对齐新默认', tuned.hideCategories === false && tunedRevision === SEARCH_STYLE_REVISION)
+
+const fresh = { radius: 100, opacity: 1, hideSubmit: false, hideCategories: false }
+check('新默认值不动且 revision 不重复触发', migrateSearchDefaults(fresh, SEARCH_STYLE_REVISION) === null)
 
 rmSync(CACHE, { recursive: true, force: true })
 

@@ -95,7 +95,6 @@ function pickDay(key: string, event: MouseEvent): void {
   <section class="graph-card glass">
     <header class="head">
       <div class="meta">
-        <h2>{{ t('graph.title') }}</h2>
         <p class="sub">{{ subtitle }}</p>
       </div>
       <HeatLegend />
@@ -142,6 +141,8 @@ function pickDay(key: string, event: MouseEvent): void {
 
 <style scoped>
 .graph-card {
+  /* 格子与月份标签共用的间距；之前未定义导致 gap 回退为 0、格子紧贴 */
+  --gap: 3px;
   display: flex;
   flex-direction: column;
   padding: 22px 26px 20px;
@@ -153,12 +154,6 @@ function pickDay(key: string, event: MouseEvent): void {
   align-items: flex-start;
   justify-content: space-between;
   gap: 18px;
-}
-
-h2 {
-  font-size: 15px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
 }
 
 .sub {
@@ -180,7 +175,7 @@ h2 {
 
 .wd {
   display: grid;
-  grid-template-rows: repeat(7, 1fr);
+  grid-template-rows: repeat(7, minmax(0, 1fr));
   gap: var(--gap);
   flex: none;
   width: 20px;
@@ -203,9 +198,12 @@ h2 {
 .scroller {
   flex: 1;
   min-width: 0;
-  overflow-x: auto;
+  /* 宽屏下内容自适应，不预留横向滚动；只有窄屏 min-width:700px 时才放开 */
+  overflow-x: hidden;
   overflow-y: hidden;
-  padding-bottom: 2px;
+  /* 向外让出 2px 裁剪边，末列「今天」描边与 hover 放大不被切掉；负外边距抵消，网格宽度不变 */
+  padding: 0 2px 2px;
+  margin: 0 -2px;
 }
 
 .scroller::-webkit-scrollbar {
@@ -228,6 +226,8 @@ h2 {
   gap: var(--gap);
   height: 17px;
   margin-bottom: 5px;
+  /* 月份文字比列宽时裁掉右侧尖角，避免文字溢出把滚动容器的 scrollWidth 撑大 */
+  overflow: hidden;
 }
 
 .months span {
@@ -300,6 +300,10 @@ h2 {
 }
 
 @media (max-width: 780px) {
+  .scroller {
+    overflow-x: auto;
+  }
+
   .inner {
     min-width: 700px;
   }

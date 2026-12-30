@@ -200,6 +200,26 @@ export function normalizeCustomEngines(input: unknown): SearchEngine[] {
   return result
 }
 
+/** 搜索框外观改版版本号：旧存档的默认值按版本一次性升级 */
+export const SEARCH_STYLE_REVISION = 2
+
+/**
+ * 旧版搜索框默认值 → 新版默认值（胶囊 100%、纯白、显示按钮、显示引擎条）。
+ * 只改仍精确等于旧默认值的字段，避免覆盖用户手动调过的值；迁移幂等，靠 revision 只跑一次。
+ * 返回需要写入的新 revision；已是最新或无需改动时返回 null。
+ */
+export function migrateSearchDefaults(
+  search: { radius: number; opacity: number; hideSubmit: boolean; hideCategories: boolean },
+  revision: number | undefined,
+): number | null {
+  if ((revision ?? 0) >= SEARCH_STYLE_REVISION) return null
+  if (search.radius === 50) search.radius = 100
+  if (search.opacity === 0.64) search.opacity = 1
+  if (search.hideSubmit) search.hideSubmit = false
+  if (search.hideCategories) search.hideCategories = false
+  return SEARCH_STYLE_REVISION
+}
+
 /**
  * 解析搜索框输入：完整 URL / 域名直接跳转，其余交给选择的搜索引擎。
  * 自定义引擎的 %s 会被关键词替换；内置引擎继续用参数拼接。

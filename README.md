@@ -71,7 +71,7 @@ npm run dev        # 浏览器预览（chrome.storage 不可用，自动回落�
 npm run preview    # 预览构建产物 dist/（http://localhost:5199）
 npm run typecheck  # vue-tsc --noEmit
 npm run build      # 类型检查 + 界面构建 + 后台构建 → dist/
-npm run verify     # 188 项契约与行为断言：产物契约 23 + 提醒逻辑 26 + 后台冒烟 15 + 存储 22 + 分享统计 22 + 搜索引擎 69 + 图标缓存 11
+npm run verify     # 199 项契约与行为断言：产物契约 29 + 提醒逻辑 26 + 后台冒烟 15 + 存储 22 + 分享统计 22 + 搜索引擎 74 + 图标缓存 11
 npm run icons      # 重新生成 public/icons 下的 PNG 图标
 ```
 
@@ -96,6 +96,8 @@ npm run icons      # 重新生成 public/icons 下的 PNG 图标
 图标优先级：本地图标 → 手动文字 / 纯色 → 已缓存的站点 favicon → 名称首字。
 
 自动获取的 favicon 只抓一次：转成 data URL 写入 `chrome.storage.local`（键 `habito:engine-icons:v1`），之后所有引擎条、搜索框、设置抽屉都读这份缓存，不再发网络请求。同一 URL 的并发挂载共用一次抓取；抓失败的记录保留 24 小时，期间不会反复重试。
+
+搜索框默认是纯白胶囊 + 左侧引擎图标 + 右侧深色搜索按钮，可在抽屉「外观 · 搜索框」调圆角、大小、不透明度与各开关。旧版本存档升级时会把仍精确等于旧默认值的字段（圆角 50%、不透明度 0.64、隐藏按钮、隐藏引擎条）一次性迁到新默认，手动调过的值不受影响。
 
 ## 交互速查
 

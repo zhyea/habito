@@ -77,6 +77,8 @@ export interface Settings {
   /** 玻璃卡片模糊 px */
   surfaceBlur: number
   search: SearchBoxSettings
+  /** 搜索框外观改版版本；旧存档缺省视为 0，由一次性迁移升级旧默认值 */
+  searchStyleRevision?: number
   showClock: boolean
   weekStart: 0 | 1
   searchEngine: string

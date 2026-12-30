@@ -26,7 +26,7 @@ const zh = {
   'clock.afternoon': '下午好',
   'clock.evening': '晚上好',
 
-  'search.placeholder': '输入并搜索',
+  'search.placeholder': '输入并搜索，或输入网址',
   'search.engine': '搜索引擎',
   'search.engine.bing': '必应',
   'search.engine.baidu': '百度',
@@ -213,7 +213,7 @@ const en: Record<MessageKey, string> = {
   'clock.afternoon': 'Afternoon',
   'clock.evening': 'Evening',
 
-  'search.placeholder': 'Type to search',
+  'search.placeholder': 'Type to search or enter a URL',
   'search.engine': 'Engine',
   'search.engine.bing': 'Bing',
   'search.engine.baidu': 'Baidu',
@@ -398,7 +398,7 @@ const es: Record<MessageKey, string> = {
   'clock.afternoon': 'Buenas tardes',
   'clock.evening': 'Buenas noches',
 
-  'search.placeholder': 'Escribe para buscar',
+  'search.placeholder': 'Escribe para buscar o una URL',
   'search.engine': 'Buscador',
   'search.engine.bing': 'Bing',
   'search.engine.baidu': 'Baidu',
@@ -583,7 +583,7 @@ const ptBR: Record<MessageKey, string> = {
   'clock.afternoon': 'Boa tarde',
   'clock.evening': 'Boa noite',
 
-  'search.placeholder': 'Digite para pesquisar',
+  'search.placeholder': 'Digite para pesquisar ou uma URL',
   'search.engine': 'Mecanismo',
   'search.engine.bing': 'Bing',
   'search.engine.baidu': 'Baidu',
@@ -768,7 +768,7 @@ const de: Record<MessageKey, string> = {
   'clock.afternoon': 'Nachmittag',
   'clock.evening': 'Guten Abend',
 
-  'search.placeholder': 'Zum Suchen eingeben',
+  'search.placeholder': 'Zum Suchen oder URL eingeben',
   'search.engine': 'Suchmaschine',
   'search.engine.bing': 'Bing',
   'search.engine.baidu': 'Baidu',
@@ -953,7 +953,7 @@ const fr: Record<MessageKey, string> = {
   'clock.afternoon': 'Après-midi',
   'clock.evening': 'Bonsoir',
 
-  'search.placeholder': 'Saisir pour rechercher',
+  'search.placeholder': 'Saisir pour rechercher ou une URL',
   'search.engine': 'Moteur',
   'search.engine.bing': 'Bing',
   'search.engine.baidu': 'Baidu',
@@ -1138,7 +1138,7 @@ const ja: Record<MessageKey, string> = {
   'clock.afternoon': '午後',
   'clock.evening': 'こんばんは',
 
-  'search.placeholder': '入力して検索',
+  'search.placeholder': '入力して検索、または URL を入力',
   'search.engine': '検索エンジン',
   'search.engine.bing': 'Bing',
   'search.engine.baidu': 'Baidu',
@@ -1323,7 +1323,7 @@ const ru: Record<MessageKey, string> = {
   'clock.afternoon': 'День',
   'clock.evening': 'Вечер',
 
-  'search.placeholder': 'Введите для поиска',
+  'search.placeholder': 'Введите для поиска или URL',
   'search.engine': 'Поисковик',
   'search.engine.bing': 'Bing',
   'search.engine.baidu': 'Baidu',
@@ -1508,7 +1508,7 @@ const ar: Record<MessageKey, string> = {
   'clock.afternoon': 'بعد الظهر',
   'clock.evening': 'مساء الخير',
 
-  'search.placeholder': 'اكتب للبحث',
+  'search.placeholder': 'اكتب للبحث أو أدخل عنوانًا',
   'search.engine': 'محرك البحث',
   'search.engine.bing': 'Bing',
   'search.engine.baidu': 'Baidu',
@@ -1693,7 +1693,7 @@ const ko: Record<MessageKey, string> = {
   'clock.afternoon': '오후',
   'clock.evening': '저녁',
 
-  'search.placeholder': '입력하여 검색',
+  'search.placeholder': '입력하여 검색 또는 URL 입력',
   'search.engine': '검색 엔진',
   'search.engine.bing': 'Bing',
   'search.engine.baidu': 'Baidu',

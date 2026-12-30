@@ -2,7 +2,7 @@
  * 构建产物契约校验：不启动浏览器，直接检查 dist/ 是否是一个可被 Chrome 加载的 MV3 扩展。
  * 用法：npm run verify（需先 npm run build）
  */
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -92,6 +92,23 @@ if (existsSync(DIST)) {
 
   const assetsDir = resolve(DIST, 'assets')
   check('assets/ 存在', existsSync(assetsDir))
+
+  if (existsSync(assetsDir)) {
+    const cssName = readdirSync(assetsDir).find(name => /^newtab-.*\.css$/.test(name))
+    check('界面样式产物存在', !!cssName, cssName ?? '')
+
+    if (cssName) {
+      const css = readFileSync(resolve(assetsDir, cssName), 'utf8')
+      check(
+        '样式含搜索按钮配色变量与 hover/active 状态',
+        css.includes('--search-action-bg') && css.includes('--search-action-bg-hover') && css.includes('--search-action-bg-active'),
+      )
+      check('样式含贴末端按钮规则', css.includes('has-submit'))
+      check('样式含 RTL 按钮圆角规则', css.includes(':dir(rtl)'))
+      check('样式含胶囊圆角变量', css.includes('--search-radius'))
+      check('按钮 hover 不再用 brightness', !/\.submit:hover[^}]*brightness/.test(css))
+    }
+  }
 }
 
 const width = Math.max(...checks.map(item => item.name.length))

@@ -210,6 +210,8 @@ defineExpose({ focus })
   --search-hover-bg: rgba(16, 16, 24, 0.06);
   --search-border: rgba(16, 16, 24, 0.08);
   --search-action-bg: #1c1c1e;
+  --search-action-bg-hover: #2f2f33;
+  --search-action-bg-active: #0f0f11;
   --search-action-fg: #ffffff;
   display: flex;
   align-items: center;
@@ -220,6 +222,7 @@ defineExpose({ focus })
   border-radius: var(--search-radius, 12px);
   background: var(--search-bg);
   border: 1px solid var(--search-border);
+  overflow: hidden;
   color: var(--search-ink);
   box-shadow: var(--shadow-card);
   -webkit-backdrop-filter: blur(var(--surface-blur)) saturate(160%);
@@ -327,7 +330,7 @@ defineExpose({ focus })
   border-radius: 0 var(--search-radius, 12px) var(--search-radius, 12px) 0;
   background: var(--search-action-bg);
   color: var(--search-action-fg);
-  transition: filter 0.16s ease, transform 0.16s ease;
+  transition: background 0.16s ease, transform 0.16s ease;
 }
 
 :dir(rtl) .submit {
@@ -335,10 +338,11 @@ defineExpose({ focus })
 }
 
 .submit:hover {
-  filter: brightness(1.12);
+  background: var(--search-action-bg-hover);
 }
 
 .submit:active {
+  background: var(--search-action-bg-active);
   transform: scale(0.97);
 }
 

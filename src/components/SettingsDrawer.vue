@@ -865,7 +865,7 @@ function reminderPreview(habit: Habit): string {
   --slide-from: 100%;
   display: flex;
   flex-direction: column;
-  width: min(606px, 100vw);
+  width: min(480px, 100vw);
   background: var(--surface-raised);
   border-inline-start: 1px solid var(--border);
   box-shadow: -24px 0 60px -30px rgba(10, 10, 20, 0.55);

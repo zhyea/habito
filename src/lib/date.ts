@@ -42,10 +42,14 @@ export interface MonthLabel {
   month: number
 }
 
-/** 在包含「1 号」的那一列打上月份标签，避免相邻标签过密 */
-export function monthLabels(weeks: Date[][], minGap = 3): MonthLabel[] {
+/**
+ * 在包含「1 号」的那一列打上月份标签，避免相邻标签过密。
+ * 末尾留白不足的列不打标签（如跨年时最后一列才出现的 1 月），否则文字会撑出网格。
+ */
+export function monthLabels(weeks: Date[][], minGap = 3, tail = 2): MonthLabel[] {
   const labels: MonthLabel[] = []
   weeks.forEach((week, index) => {
+    if (index > weeks.length - 1 - tail) return
     const first = week.find(day => day.getDate() === 1)
     if (!first) return
     const previous = labels[labels.length - 1]
