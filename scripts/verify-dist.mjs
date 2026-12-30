@@ -68,7 +68,14 @@ if (existsSync(DIST)) {
       check('声明 notifications 权限', perms.includes('notifications'), perms.join(','))
 
       const hosts = manifest.host_permissions ?? []
-      check('声明图标抓取所需 host_permissions', hosts.includes('<all_urls>'), hosts.join(','))
+      // 图标已随包内置：不再为 favicon 申请 <all_urls>，打开目录也不访问未添加的站点
+      check('不申请 <all_urls> 全站权限', !hosts.includes('<all_urls>') && hosts.length === 0, hosts.join(','))
+
+      const bundledEngines = ['baidu.ico', 'bing.ico', 'yandex.ico', 'yandexru.ico', 'so360.png', 'sogou.png']
+      bundledEngines.forEach(name => {
+        const engineIcon = resolve(DIST, 'icons/engines', name)
+        check(`内置引擎图标随包：${name}`, existsSync(engineIcon) && statSync(engineIcon).size > 100, engineIcon)
+      })
 
       /* ---- 后台 service worker ---- */
 
@@ -81,9 +88,22 @@ if (existsSync(DIST)) {
 
         if (existsSync(workerPath)) {
           const code = readFileSync(workerPath, 'utf8')
-          // MV3 的 SW 里动态 import 相对 chunk 会失败：必须打包成单文件
-          const relativeImport = /(?:^|[;\s])(?:import|export)\s[^;]*from\s*['"]\.\.?\//.test(code)
-          check('service worker 为单文件（无相对 import）', !relativeImport)
+          // MV3 的 SW 里动态 import 相对 chunk 会失败：必须打包成单文件。
+          // 覆盖带 from 的静态导入/导出、纯副作用 import './x'、以及动态 import('./x')。
+          const hasRelativeImport = text =>
+            /(?:^|[;{}\s])(?:import|export)\b[^;]*?\bfrom\s*['"]\.\.?\//.test(text) ||
+            /(?:^|[;{}\s])import\s*['"]\.\.?\//.test(text) ||
+            /\bimport\s*\(\s*['"`]\.\.?\//.test(text)
+          // 先自检断言器本身：这些写法必须被识别出来
+          const samples = [
+            "import{a}from'./chunk.js'",
+            'export * from "../x.js"',
+            "import './side.js'",
+            "const p=import('./lazy.js')",
+          ]
+          check('相对导入检测样例全部命中', samples.every(hasRelativeImport), JSON.stringify(samples.filter(s => !hasRelativeImport)))
+          check('非相对导入不被误判', !hasRelativeImport('export const a=1;const b=import(url);const s="import \'./x\'"'))
+          check('service worker 为单文件（无相对/动态 import）', !hasRelativeImport(code))
           check('service worker 内联了提醒逻辑', /habito:tick/.test(code) && /notifications\.create/.test(code))
         }
       }
@@ -107,6 +127,8 @@ if (existsSync(DIST)) {
       check('样式含 RTL 按钮圆角规则', css.includes(':dir(rtl)'))
       check('样式含胶囊圆角变量', css.includes('--search-radius'))
       check('按钮 hover 不再用 brightness', !/\.submit:hover[^}]*brightness/.test(css))
+      check('引擎选择条允许换行（窄屏/多引擎不挤出容器）', /\.engines\[[^\]]*\]\{[^}]*flex-wrap:\s*wrap/.test(css))
+      check('引擎项保留最小可点击宽度 56px', /\.engine-item\[[^\]]*\]\{[^}]*min-width:\s*56px/.test(css))
     }
   }
 }

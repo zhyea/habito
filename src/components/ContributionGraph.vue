@@ -1,30 +1,20 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { buildWeeks, monthLabels, toKey } from '../lib/date'
+import { computed } from 'vue'
+import { buildWeeks, fromKey, monthLabels, toKey } from '../lib/date'
 import { formatDateLabel, formatMonthShort, formatNumber, t, weekdayTiny } from '../i18n'
-import { dayColor, sumOn } from '../lib/heat'
+import { dayColor, sumBetween, sumOn } from '../lib/heat'
 import { activeHabits, countOf, state, streakOf, surfaceBase } from '../store/habito'
 import { useHeatTip } from '../composables/useHeatTip'
+import { todayKey as sharedTodayKey } from '../composables/useToday'
 import HabitChips from './HabitChips.vue'
 import HeatLegend from './HeatLegend.vue'
 import HeatTip from './HeatTip.vue'
 
 const emit = defineEmits<{ (e: 'pick', payload: { dateKey: string; rect: DOMRect }): void }>()
 
-const now = ref(new Date())
-let clockTimer = 0
-
-onMounted(() => {
-  clockTimer = window.setInterval(() => {
-    now.value = new Date()
-  }, 60_000)
-})
-
-onBeforeUnmount(() => {
-  window.clearInterval(clockTimer)
-})
-
-const todayKey = computed(() => toKey(now.value))
+/** 日期跟随共享的 todayKey（午夜 / 重新可见时刷新），不再自己起定时器 */
+const now = computed(() => fromKey(sharedTodayKey.value))
+const todayKey = computed(() => sharedTodayKey.value)
 const weeks = computed(() => buildWeeks(now.value, 53, state.settings.weekStart))
 const months = computed(() => monthLabels(weeks.value))
 
@@ -44,11 +34,13 @@ const cells = computed(() =>
   weeks.value.map(week =>
     week.map(date => {
       const key = toKey(date)
+      const future = key > todayKey.value
       return {
         key,
-        color: dayColor(key, activeHabits.value, state.records, surfaceBase),
-        sum: sumOn(key, activeHabits.value, state.records),
-        future: key > todayKey.value,
+        // 未来日期（导入或系统日期回拨留下的记录）不显示、也不参与任何合计
+        color: future ? null : dayColor(key, activeHabits.value, state.records, surfaceBase),
+        sum: future ? 0 : sumOn(key, activeHabits.value, state.records),
+        future,
         today: key === todayKey.value,
       }
     }),
@@ -57,16 +49,8 @@ const cells = computed(() =>
 
 const rangeTotal = computed(() => {
   const start = toKey(weeks.value[0][0])
-  const end = toKey(weeks.value[weeks.value.length - 1][6])
-  let sum = 0
-  Object.keys(state.records).forEach(key => {
-    if (key < start || key > end) return
-    const record = state.records[key]
-    activeHabits.value.forEach(habit => {
-      sum += record[habit.id] ?? 0
-    })
-  })
-  return sum
+  // 网格最后一列可能含未来日期，合计统一截到今天（与分享图同一口径）
+  return sumBetween(activeHabits.value, state.records, start, todayKey.value)
 })
 
 const subtitle = computed(() => {

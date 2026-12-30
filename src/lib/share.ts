@@ -51,6 +51,34 @@ export function shareRange(today: Date, weekStart: 0 | 1, weekCount = SHARE_WEEK
   }
 }
 
+export interface StatsRange {
+  startKey: string
+  endKey: string
+}
+
+/** 整页日历（近 monthCount 个自然月）的统计区间：最早月份的 1 号起，截至今天 */
+export function monthRange(today: Date, monthCount = 12): StatsRange {
+  const first = new Date(today.getFullYear(), today.getMonth() - (monthCount - 1), 1)
+  return { startKey: toKey(first), endKey: toKey(today) }
+}
+
+/**
+ * 合计与分享共用的当前视图区间：
+ * - 紧凑热力图（fullCalendar=false）：近 53 周网格，截至今天
+ * - 整页日历（fullCalendar=true）：近 12 个自然月，截至今天
+ * 两个区间都不会越过今天，未来日期的记录不参与任何合计。
+ */
+export function statsRange(
+  today: Date,
+  weekStart: 0 | 1,
+  fullCalendar: boolean,
+  monthCount = 12,
+): StatsRange {
+  if (fullCalendar) return monthRange(today, monthCount)
+  const range = shareRange(today, weekStart)
+  return { startKey: range.startKey, endKey: range.endKey }
+}
+
 /**
  * 统计区间内的表现。habits 是「参与统计」的习惯集合，
  * 调用方传入筛选后的结果即可实现「只看某个习惯」。

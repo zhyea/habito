@@ -35,7 +35,9 @@ async function load(entry, outfile) {
 }
 
 const share = await load('src/lib/share.ts', 'share.mjs')
-const { computeStats, shareRange, shareFileName, SHARE_WEEKS } = share
+const heat = await load('src/lib/heat.ts', 'heat.mjs')
+const { computeStats, shareRange, shareFileName, monthRange, statsRange, SHARE_WEEKS } = share
+const { sumBetween } = heat
 
 function habit(id, goal = 1) {
   return {
@@ -102,6 +104,64 @@ check('startKey 早于 endKey', monday.startKey < monday.endKey)
 const sunday = shareRange(today, 0)
 const sundayStart = new Date(`${sunday.startKey}T00:00:00`)
 check('周日为周起始时 startKey 是周日', sundayStart.getDay() === 0, sunday.startKey)
+
+/* ---- 统计区间口径（报告 #14）：三条记录：去年末 / 当天 / 次日 ---- */
+{
+  const day = new Date(2026, 11, 30) // 2026-12-30，周一起始
+  const recs = {
+    '2025-12-31': { read: 4 },
+    '2026-12-30': { read: 1 },
+    '2026-12-31': { read: 8 }, // 未来记录：导入或系统日期回拨
+  }
+  const compact = statsRange(day, 1, false)
+  const full = statsRange(day, 1, true)
+  check('紧凑视图区间 = 近 53 周且截至今天', compact.startKey === '2025-12-29' && compact.endKey === '2026-12-30', JSON.stringify(compact))
+  check('整页视图区间 = 近 12 个自然月且截至今天', full.startKey === '2026-01-01' && full.endKey === '2026-12-30', JSON.stringify(full))
+  const compactStats = computeStats([read], recs, compact.startKey, compact.endKey)
+  check('紧凑视图：合计 4+1，剔除未来 8', compactStats.total === 5, String(compactStats.total))
+  check('紧凑视图：合计与热力图同口径', sumBetween([read], recs, compact.startKey, compact.endKey) === compactStats.total)
+  const fullStats = computeStats([read], recs, full.startKey, full.endKey)
+  check('整页视图：仅当天 1，去年末与未来都不计入', fullStats.total === 1, String(fullStats.total))
+  check('整页视图：合计与月历同口径', sumBetween([read], recs, full.startKey, full.endKey) === fullStats.total)
+  check('monthRange 起点是自然月 1 号', monthRange(day, 12).startKey === '2026-01-01', monthRange(day, 12).startKey)
+  check('整页视图不包含未来记录', computeStats([read], recs, full.startKey, full.endKey).activeDays === 1)
+  check('紧凑视图不包含未来记录', computeStats([read], recs, compact.startKey, compact.endKey).activeDays === 2)
+}
+
+/* ---- 分享卡 RTL 排版（报告 #18）：标题与习惯列表不再重叠 ---- */
+{
+  const card = await load('src/lib/share-card.ts', 'share-card.mjs')
+  const { drawShareCard } = card
+  const draw = rtl => {
+    const texts = []
+    const gradient = { addColorStop() {} }
+    const ctx = {
+      save() {}, restore() {}, fillRect() {}, fill() {}, beginPath() {}, moveTo() {},
+      lineTo() {}, arcTo() {}, arc() {}, closePath() {}, stroke() {},
+      createLinearGradient: () => gradient,
+      createRadialGradient: () => gradient,
+      measureText: text => ({ width: String(text).length * 12 }),
+      fillText(text, x, y) { texts.push({ text: String(text), x, y, align: this.textAlign }) },
+      globalAlpha: 1, fillStyle: '', strokeStyle: '', lineWidth: 1, font: '', textAlign: 'left', textBaseline: 'alphabetic',
+    }
+    drawShareCard(ctx, {
+      habits: [habit('read'), habit('move')], records: {}, today: new Date(2026, 11, 10), weekStart: 1,
+      values: { total: '0', activeDays: '0', longestStreak: '0' },
+      labels: { title: 'TITLE', subtitle: 'SUB', footer: 'FOOT', less: 'L', more: 'M', total: 't', activeDays: 'a', longestStreak: 'l' },
+      monthShort: () => 'M', weekdayTiny: () => 'W', rtl,
+    })
+    return texts
+  }
+  const rtl = draw(true)
+  const rtlTitle = rtl.find(t => t.text === 'TITLE')
+  const rtlHabits = rtl.filter(t => t.text === 'read' || t.text === 'move')
+  check('RTL 标题贴右对齐', rtlTitle?.x === card.CARD_WIDTH - 36 - 48, JSON.stringify(rtlTitle))
+  check('RTL 习惯列表移到左侧不与标题重叠', rtlHabits.length === 2 && rtlHabits.every(t => t.x < card.CARD_WIDTH / 2), JSON.stringify(rtlHabits))
+  const ltr = draw(false)
+  const ltrTitle = ltr.find(t => t.text === 'TITLE')
+  const ltrHabits = ltr.filter(t => t.text === 'read' || t.text === 'move')
+  check('LTR 标题贴左、习惯列表在右侧', ltrTitle?.x === 36 + 48 && ltrHabits.every(t => t.x > card.CARD_WIDTH / 2), JSON.stringify([ltrTitle, ltrHabits]))
+}
 
 /* ---- 文件名 ---- */
 check('文件名带日期', shareFileName('2026-12-10') === 'habito-2026-12-10.png', shareFileName('2026-12-10'))

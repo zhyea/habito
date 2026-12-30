@@ -1,20 +1,23 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
 import EngineIcon from './EngineIcon.vue'
-import { engineLabel, isRtl, locale, t } from '../i18n'
+import { browserLocale, engineLabel, isRtl, t } from '../i18n'
 import { LOCALE_LABELS, SUPPORTED_LOCALES } from '../i18n/messages'
 import { BACKGROUND_PRESETS } from '../lib/backgrounds'
 import { toKey } from '../lib/date'
 import { fileToDataUrl } from '../lib/image'
+import { parseBackup } from '../lib/import'
 import { HABIT_COLORS } from '../lib/palette'
-import { minutesToTime, normalizeTime, reminderPoints } from '../lib/reminder'
+import { minutesToTime, normalizeTime, previewReminders, type ReminderPreviewStatus } from '../lib/reminder'
 import { allEngines } from '../lib/search'
-import type { Habit, LocalePreference, Records } from '../types'
+import type { Habit, LocalePreference } from '../types'
 import {
   MAX_HABITS,
   addHabit,
   clearAllRecords,
   removeHabit,
+  replaceData,
+  resetAppearance,
   resetSettings,
   state,
 } from '../store/habito'
@@ -32,7 +35,7 @@ const localeOptions = computed<Array<{ value: LocalePreference; label: string }>
 ])
 
 /** auto 项后面补上实际生效的语言，让用户知道跟到了哪个语言 */
-const autoLocaleText = computed(() => `${t('drawer.lang.auto')} · ${LOCALE_LABELS[locale.value]}`)
+const autoLocaleText = computed(() => `${t('drawer.lang.auto')} · ${LOCALE_LABELS[browserLocale]}`)
 
 /* ---------------- 分类 tab ---------------- */
 
@@ -150,6 +153,14 @@ function onSearchOpacity(event: Event): void {
   state.settings.search.opacity = Number((event.target as HTMLInputElement).value) / 100
 }
 
+/** 恢复外观：背景 / 卡片 / 搜索框；搜索引擎、语言、提醒不动 */
+function confirmResetAppearance(): void {
+  if (!window.confirm(t('drawer.reset.appearanceConfirm'))) return
+  resetAppearance()
+  flash(t('drawer.reset.appearanceDone'))
+}
+
+/** 重置全部设置：确认框里列明会丢的内容（自定义引擎、语言、提醒等） */
 function confirmReset(): void {
   if (!window.confirm(t('drawer.reset.confirm'))) return
   resetSettings()
@@ -193,12 +204,16 @@ function confirmRemove(habit: Habit): void {
   if (ok) removeHabit(habit.id)
 }
 
+/** 备份默认只含习惯与记录；勾选后一并带上设置（含本地背景图与自定义引擎） */
+const includeSettings = ref(false)
+
 function exportData(): void {
   const payload = {
     version: 1,
     exportedAt: new Date().toISOString(),
     habits: state.habits,
     records: state.records,
+    ...(includeSettings.value ? { settings: state.settings } : {}),
   }
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
   const url = URL.createObjectURL(blob)
@@ -224,19 +239,30 @@ async function onImportFile(event: Event): Promise<void> {
   const file = input.files?.[0]
   input.value = ''
   if (!file) return
+  let text: string
   try {
-    const parsed = JSON.parse(await readFileText(file)) as { habits?: Habit[]; records?: Records }
-    if (!Array.isArray(parsed.habits) || !parsed.records || typeof parsed.records !== 'object') {
-      throw new Error('bad-format')
-    }
-    state.habits = parsed.habits.slice(0, MAX_HABITS)
-    state.records = parsed.records
-    state.settings.activeHabitId = null
-    state.settings.demo = false
-    flash(t('drawer.msg.imported'))
-  } catch (error) {
-    flash(error instanceof Error && error.message === 'bad-format' ? t('drawer.msg.badFormat') : t('drawer.msg.importFailed'))
+    text = await readFileText(file)
+  } catch {
+    flash(t('drawer.msg.importFailed'))
+    return
   }
+  // 先在临时对象上做完整校验与迁移：任何一项不合法就整份拒绝，不碰现有数据
+  const parsed = parseBackup(text)
+  if (!parsed.ok) {
+    flash(parsed.code === 'too-many-habits'
+      ? t('drawer.msg.tooMany', { n: MAX_HABITS })
+      : t('drawer.msg.badFormat'))
+    return
+  }
+  const { habits, records, days, settings } = parsed.data
+  const confirmText = settings
+    ? t('drawer.confirm.importWithSettings', { habits: habits.length, days })
+    : t('drawer.confirm.import', { habits: habits.length, days })
+  const confirmed = window.confirm(confirmText)
+  if (!confirmed) return
+  // 保存成功才提示成功；失败时 store 已回滚内存
+  const result = await replaceData(habits, records, settings)
+  flash(result.ok ? t('drawer.msg.imported') : t('drawer.msg.importFailed'))
 }
 
 function clearRecords(): void {
@@ -270,11 +296,22 @@ function clampLead(habit: Habit): void {
   habit.reminder.leadMinutes = Math.min(120, Math.max(0, value))
 }
 
-/** 提前量换算出来的实际提醒时刻，例如 09:00 提前 5 分钟 → 08:55 */
-function reminderPreview(habit: Habit): string {
-  return reminderPoints(habit)
-    .map(point => minutesToTime(point.remindAt))
-    .join(' · ')
+/**
+ * 提前量换算出来的实际提醒时刻，例如 09:00 提前 5 分钟 → 08:55。
+ * 与后台同一套 inWindow / 跨日判定：会被后台跳过的点也标出原因，不再让预览显得「能提醒」。
+ */
+function reminderPreview(habit: Habit): Array<{ key: string; text: string; status: ReminderPreviewStatus }> {
+  return previewReminders(habit, state.settings.reminder.windowStart, state.settings.reminder.windowEnd).map(item => ({
+    key: `${item.time}@${item.status}`,
+    text: item.remindAt === null ? item.time : minutesToTime(item.remindAt),
+    status: item.status,
+  }))
+}
+
+function reminderStatusLabel(status: ReminderPreviewStatus): string {
+  if (status === 'out-of-window') return t('drawer.reminder.status.outOfWindow')
+  if (status === 'cross-day') return t('drawer.reminder.status.crossDay')
+  return t('drawer.reminder.status.invalidWindow')
 }
 </script>
 
@@ -355,10 +392,10 @@ function reminderPreview(habit: Habit): string {
                   class="preset"
                   :class="{ on: bg.presetId === preset.id }"
                   :style="{ background: preset.css }"
-                  :title="preset.name"
+                  :title="t(preset.nameKey)"
                   @click="bg.presetId = preset.id"
                 >
-                  <span>{{ preset.name }}</span>
+                  <span>{{ t(preset.nameKey) }}</span>
                 </button>
               </div>
 
@@ -747,7 +784,17 @@ function reminderPreview(habit: Habit): string {
                           @change="clampLead(habit)"
                         />
                         <span>{{ t('drawer.reminder.minutes') }}</span>
-                        <span v-if="reminderPreview(habit)" class="rem-preview">→ {{ reminderPreview(habit) }}</span>
+                        <span v-if="reminderPreview(habit).length" class="rem-preview">
+                          <span
+                            v-for="item in reminderPreview(habit)"
+                            :key="item.key"
+                            class="rem-preview-item"
+                            :class="item.status !== 'ok' ? 'muted' : ''"
+                          >
+                            {{ item.text
+                            }}<template v-if="item.status !== 'ok'">（{{ reminderStatusLabel(item.status) }}）</template>
+                          </span>
+                        </span>
                       </div>
 
                       <p v-if="!habit.reminder.times.length" class="hint">{{ t('drawer.reminder.noTimes') }}</p>
@@ -819,6 +866,10 @@ function reminderPreview(habit: Habit): string {
                 <input ref="importInput" class="file" type="file" accept="application/json" @change="onImportFile" />
                 <button class="ui-btn danger" @click="clearRecords">{{ t('drawer.data.clear') }}</button>
               </div>
+              <label class="check-row">
+                <input v-model="includeSettings" type="checkbox" />
+                <span>{{ t('drawer.data.exportSettings') }}</span>
+              </label>
               <p v-if="state.settings.demo" class="hint">{{ t('drawer.data.demoHint') }}</p>
               <p v-else class="hint">{{ t('drawer.data.storageHint') }}</p>
             </section>
@@ -826,7 +877,8 @@ function reminderPreview(habit: Habit): string {
             <section class="sec">
               <div class="label">{{ t('drawer.reset') }}</div>
               <p class="hint">{{ t('drawer.reset.hint') }}</p>
-              <div class="row end">
+              <div class="row wrap">
+                <button class="ui-btn outline" @click="confirmResetAppearance">{{ t('drawer.reset.appearance') }}</button>
                 <button class="ui-btn outline" @click="confirmReset">{{ t('drawer.reset.action') }}</button>
               </div>
             </section>
@@ -1429,6 +1481,23 @@ h2 {
   color: var(--text-dim);
 }
 
+.check-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin-top: 9px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+
+.check-row input {
+  margin-top: 2px;
+  accent-color: var(--accent);
+  flex: none;
+}
+
 .rem-lead-input {
   width: 52px;
   flex: none;
@@ -1440,11 +1509,20 @@ h2 {
 
 /* 实际提醒时刻单独占一行右对齐，避免和「提前 N 分钟」挤在一起换行错乱 */
 .rem-preview {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
   flex-basis: 100%;
   margin-top: 2px;
   text-align: end;
   font-variant-numeric: tabular-nums;
   color: var(--text-soft);
+}
+
+.rem-preview-item.muted {
+  color: var(--text-dim);
+  text-decoration: line-through dotted;
 }
 
 /* 提示与版本信息固定在抽屉底部，不随 tab 内容滚动 */

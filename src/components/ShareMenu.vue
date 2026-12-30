@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { formatDateLabel, formatMonthShort, formatNumber, isRtl, t, weekdayTiny } from '../i18n'
-import { toKey } from '../lib/date'
-import { computeStats, shareFileName, shareRange } from '../lib/share'
+import { fromKey, toKey } from '../lib/date'
+import { computeStats, shareFileName, statsRange } from '../lib/share'
 import { canShareFiles, canvasToBlob, createShareCanvas, type ShareCardInput } from '../lib/share-card'
 import { activeHabits, state } from '../store/habito'
+import { todayKey } from '../composables/useToday'
 
 const props = defineProps<{ open: boolean }>()
 const emit = defineEmits<{
@@ -35,20 +36,29 @@ function cardTitle(): string {
   return t('share.title')
 }
 
+/** 分享区间跟随当前日历视图（紧凑 53 周 / 整页 12 个月），并统一截至今天 */
+const range = computed(() => {
+  const today = fromKey(todayKey.value)
+  return statsRange(today, state.settings.weekStart, state.settings.fullCalendar)
+})
+
+const rangeLabel = computed(() => `${formatDateLabel(range.value.startKey)} — ${formatDateLabel(range.value.endKey)}`)
+
 /**
  * 卡片文案与数字都在这里定型，Canvas 层只负责画。
  * 这样 lib/share-card.ts 不依赖 vue / i18n，随时可以在别处复用。
  */
 function buildInput(): ShareCardInput {
-  const today = new Date()
-  const range = shareRange(today, state.settings.weekStart)
-  const stats = computeStats(activeHabits.value, state.records, range.startKey, range.endKey)
+  const today = fromKey(todayKey.value)
+  const { startKey, endKey } = range.value
+  const stats = computeStats(activeHabits.value, state.records, startKey, endKey)
 
   return {
     habits: activeHabits.value,
     records: state.records,
     today,
     weekStart: state.settings.weekStart,
+    startKey,
     values: {
       total: formatNumber(stats.total),
       activeDays: formatNumber(stats.activeDays),
@@ -56,7 +66,7 @@ function buildInput(): ShareCardInput {
     },
     labels: {
       title: cardTitle(),
-      subtitle: `${formatDateLabel(range.startKey)} — ${formatDateLabel(range.endKey)}`,
+      subtitle: `${formatDateLabel(startKey)} — ${formatDateLabel(endKey)}`,
       footer: t('share.footer'),
       less: t('common.less'),
       more: t('common.more'),
@@ -116,6 +126,7 @@ async function run(mode: 'share' | 'download'): Promise<void> {
     <div v-if="props.open" class="layer">
       <div class="mask" @click="close" />
       <div class="menu" role="menu" :aria-label="t('share.title')">
+        <p class="range">{{ rangeLabel }}</p>
         <button v-if="canShare" class="item" role="menuitem" :disabled="busy" @click="run('share')">
           <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
             <path
@@ -176,6 +187,16 @@ async function run(mode: 'share' | 'download'): Promise<void> {
   box-shadow: var(--shadow-float);
   -webkit-backdrop-filter: blur(18px) saturate(150%);
   backdrop-filter: blur(18px) saturate(150%);
+}
+
+.range {
+  padding: 5px 10px 7px;
+  margin-bottom: 2px;
+  border-bottom: 1px solid var(--border);
+  font-size: 11px;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .item {

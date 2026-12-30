@@ -1,5 +1,5 @@
 import { computed, ref } from 'vue'
-import { state } from '../store/habito'
+import { activeHabits, state } from '../store/habito'
 
 export interface TipAnchor {
   key: string
@@ -23,7 +23,8 @@ export function useHeatTip() {
     if (!tip.value) return []
     const record = state.records[tip.value.key]
     if (!record) return []
-    return state.habits
+    // 与格子颜色、日合计保持同一筛选口径：只看单个习惯时，悬浮详情也只列它
+    return activeHabits.value
       .map(habit => ({
         id: habit.id,
         name: habit.name,

@@ -48,6 +48,8 @@ export interface BackgroundSettings {
   blur: number
   /** 暗化遮罩 0 ~ 0.8 */
   dim: number
+  /** 持久化标记：imageUrl 的 data URL 被单独存到资产键时，这里记 'bg'（内存态不保留） */
+  imageAsset?: string
 }
 
 /** 搜索框样式：对应 Infinity 设置里的「搜索框」一节 */

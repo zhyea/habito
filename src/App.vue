@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watchEffect } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue'
 import ClockPanel from './components/ClockPanel.vue'
 import ContributionGraph from './components/ContributionGraph.vue'
 import DayPopover from './components/DayPopover.vue'
@@ -10,8 +10,9 @@ import SettingsDrawer from './components/SettingsDrawer.vue'
 import ShareMenu from './components/ShareMenu.vue'
 import { presetCss } from './lib/backgrounds'
 import { buildTarget } from './lib/search'
+import { loadRawState } from './lib/storage'
 import { isRtl, locale, t } from './i18n'
-import { initHabito, loaded, state } from './store/habito'
+import { initHabito, loadError, loaded, retryInit, saveFailed, state } from './store/habito'
 
 const drawerOpen = ref(false)
 const addEngineOpen = ref(false)
@@ -61,6 +62,7 @@ watchEffect(() => {
   // 阿拉伯语 / 希伯来语等从右往左书写，整页方向随之切换
   root.dir = isRtl.value ? 'rtl' : 'ltr'
   root.lang = locale.value
+  document.title = t('app.title')
   root.style.setProperty('--surface-alpha', String(state.settings.surfaceOpacity))
   root.style.setProperty('--surface-blur', `${state.settings.surfaceBlur}px`)
   root.style.setProperty('--bg-blur', `${state.settings.background.blur}px`)
@@ -72,6 +74,8 @@ watchEffect(() => {
 })
 
 function onSearch(query: string): void {
+  // 存档就绪前不导航：此时搜索引擎等配置还是默认值
+  if (!loaded.value) return
   const target = buildTarget(
     query,
     state.settings.searchEngine,
@@ -88,6 +92,43 @@ function onPick(payload: { dateKey: string; rect: DOMRect }): void {
 function toggleFull(): void {
   state.settings.fullCalendar = !state.settings.fullCalendar
   pick.value = null
+}
+
+const FOCUSABLE_SELECTOR =
+  'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])'
+
+/** 当前最上层的模态浮层（分享菜单是非模态菜单，不参与焦点圈定） */
+function activeModal(): HTMLElement | null {
+  if (addEngineOpen.value) return document.querySelector<HTMLElement>('.panel[role="dialog"]')
+  if (pick.value) return document.querySelector<HTMLElement>('.pop[role="dialog"]')
+  if (drawerOpen.value) return document.querySelector<HTMLElement>('.drawer[role="dialog"]')
+  return null
+}
+
+/** Tab 焦点限定在最上层浮层内，避免 Tab 到遮罩下的搜索框与工具按钮 */
+function trapTab(event: KeyboardEvent): void {
+  const modal = activeModal()
+  if (!modal) return
+  const focusables = Array.from(modal.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
+    el => el.getClientRects().length > 0,
+  )
+  if (!focusables.length) {
+    event.preventDefault()
+    return
+  }
+  const first = focusables[0]
+  const last = focusables[focusables.length - 1]
+  const active = document.activeElement as HTMLElement | null
+  const inside = !!active && modal.contains(active)
+  if (event.shiftKey) {
+    if (!inside || active === first) {
+      event.preventDefault()
+      last.focus()
+    }
+  } else if (!inside || active === last) {
+    event.preventDefault()
+    first.focus()
+  }
 }
 
 function onKeydown(event: KeyboardEvent): void {
@@ -112,6 +153,11 @@ function onKeydown(event: KeyboardEvent): void {
     return
   }
 
+  if (event.key === 'Tab') {
+    trapTab(event)
+    return
+  }
+
   const target = event.target as HTMLElement | null
   const typing =
     !!target &&
@@ -120,7 +166,7 @@ function onKeydown(event: KeyboardEvent): void {
       target.tagName === 'SELECT' ||
       target.isContentEditable)
 
-  if (typing || drawerOpen.value || shareOpen.value || state.settings.search.hidden) return
+  if (typing || !loaded.value || drawerOpen.value || shareOpen.value || addEngineOpen.value || pick.value || state.settings.search.hidden) return
 
   const isSlash = event.key === '/'
   const isCommandK = (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k'
@@ -152,6 +198,47 @@ function toggleShare(): void {
   drawerOpen.value = false
   shareOpen.value = !shareOpen.value
 }
+
+/** 浮层关闭后还原焦点：记录打开前聚焦的元素，避免焦点丢到 body 或落到遮罩下的控件 */
+const focusStack: Array<HTMLElement | null> = []
+
+watch([addEngineOpen, () => pick.value !== null, drawerOpen, shareOpen], (next, prev) => {
+  // 先处理关闭再处理打开：从分享切到设置时，弹出的是刚打开的浮层之前那个焦点
+  next.forEach((open, index) => {
+    if (!open && prev[index]) {
+      const target = focusStack.pop()
+      if (target && target.isConnected) target.focus()
+    }
+  })
+  next.forEach((open, index) => {
+    if (open && !prev[index]) {
+      focusStack.push(document.activeElement instanceof HTMLElement ? document.activeElement : null)
+    }
+  })
+})
+
+/** 读取失败后重试初始化（loadError 非空时页面不写盘） */
+function onRetryLoad(): void {
+  void retryInit()
+}
+
+/** 把存储里的原始值原样导出，读取/解析失败时用户仍能拿到自己的数据 */
+async function onExportRaw(): Promise<void> {
+  const result = await loadRawState()
+  if (!result.ok) {
+    showToast(t('app.loadFailed'))
+    return
+  }
+  const raw = result.raw
+  const text = typeof raw === 'string' ? raw : JSON.stringify(raw ?? null, null, 2)
+  const blob = new Blob([text], { type: 'application/json' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = 'habito-raw.json'
+  link.click()
+  window.setTimeout(() => URL.revokeObjectURL(url), 1500)
+}
 </script>
 
 <template>
@@ -161,7 +248,7 @@ function toggleShare(): void {
 
     <div class="toolbar">
       <ClockPanel v-if="state.settings.showClock && !full" />
-      <button class="tool" :title="full ? t('app.full.exit') : t('app.full.enter')" @click="toggleFull">
+      <button class="tool" :disabled="!loaded" :title="full ? t('app.full.exit') : t('app.full.enter')" @click="toggleFull">
         <svg v-if="!full" viewBox="0 0 24 24" fill="none">
           <path
             d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"
@@ -183,6 +270,7 @@ function toggleShare(): void {
       </button>
       <button
         class="tool"
+        :disabled="!loaded"
         :title="t('share.entry')"
         :aria-label="t('share.entry')"
         aria-haspopup="menu"
@@ -196,7 +284,7 @@ function toggleShare(): void {
           <path d="M8.7 10.9 15.3 7.2M8.7 13.1l6.6 3.7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
         </svg>
       </button>
-      <button class="tool" :title="t('app.settings')" @click="openSettings">
+      <button class="tool" :disabled="!loaded" :title="t('app.settings')" @click="openSettings">
         <svg viewBox="0 0 24 24" fill="none">
           <path d="M4 7h10M18 7h2M4 12h4M12 12h8M4 17h12M20 17h0" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
           <circle cx="16" cy="7" r="2" stroke="currentColor" stroke-width="1.7" />
@@ -208,11 +296,18 @@ function toggleShare(): void {
     </div>
 
     <main class="stage">
-      <section v-if="!state.settings.search.hidden" class="top">
+      <section v-if="loaded && !state.settings.search.hidden" class="top">
         <SearchBar ref="searchRef" @submit="onSearch" @add-engine="addEngineOpen = true" />
       </section>
 
-      <ContributionGraph v-if="loaded && !full" @pick="onPick" />
+      <div v-if="loadError" class="load-error" role="alert">
+        <p>{{ t('app.loadFailed') }}</p>
+        <div class="load-actions">
+          <button class="ui-btn primary" @click="onRetryLoad">{{ t('app.retry') }}</button>
+          <button class="ui-btn" @click="onExportRaw">{{ t('app.exportRaw') }}</button>
+        </div>
+      </div>
+      <ContributionGraph v-else-if="loaded && !full" @pick="onPick" />
       <MonthCalendar v-else-if="loaded" @pick="onPick" />
       <div v-else class="loading">{{ t('app.loading') }}</div>
     </main>
@@ -220,6 +315,9 @@ function toggleShare(): void {
     <SettingsDrawer v-model:open="drawerOpen" @add-engine="addEngineOpen = true" />
     <AddEnginePanel v-model:open="addEngineOpen" />
     <DayPopover :date-key="pick?.dateKey ?? null" :rect="pick?.rect ?? null" @close="pick = null" />
+
+    <!-- 写入失败时如实提示「尚未保存」，op 已在 outbox 里自动重试 -->
+    <p v-if="saveFailed && loaded" class="toast save-warning" role="status">{{ t('app.unsaved') }}</p>
 
     <Transition name="toast">
       <p v-if="toast" class="toast" role="status">{{ toast }}</p>
@@ -289,6 +387,12 @@ function toggleShare(): void {
   transform: scale(0.96);
 }
 
+.tool:disabled {
+  opacity: 0.45;
+  cursor: default;
+  transform: none;
+}
+
 .tool svg {
   width: 18px;
   height: 18px;
@@ -319,6 +423,24 @@ function toggleShare(): void {
   font-size: 13px;
   color: var(--text-soft);
   animation: pulse 1.4s ease-in-out infinite;
+}
+
+.load-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 32px 24px;
+  margin: 0 auto;
+  max-width: 480px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.load-actions {
+  display: flex;
+  gap: 10px;
 }
 
 /* ---------- 整页日历模式 ---------- */
@@ -385,6 +507,10 @@ function toggleShare(): void {
 .toast-enter-active,
 .toast-leave-active {
   transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.save-warning {
+  bottom: 72px;
 }
 
 .toast-enter-from,

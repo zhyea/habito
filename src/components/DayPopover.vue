@@ -1,21 +1,33 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { formatDateLabel, formatNumber, t } from '../i18n'
-import { toKey } from '../lib/date'
-import { bump, countOf, state, totalOn } from '../store/habito'
+import { activeHabits, bump, countOf, state, totalOn } from '../store/habito'
+import { todayKey } from '../composables/useToday'
 
 const props = defineProps<{ dateKey: string | null; rect: DOMRect | null }>()
 const emit = defineEmits<{ (e: 'close'): void }>()
 
 const label = computed(() => (props.dateKey ? formatDateLabel(props.dateKey) : ''))
+/** 列表、合计、格子同口径：筛选到单个习惯时只统计它 */
 const total = computed(() => (props.dateKey ? totalOn(props.dateKey) : 0))
-const isToday = computed(() => props.dateKey === toKey(new Date()))
+/** 未筛选时的全习惯合计；筛选时作为对照单独显示，不与列表混淆 */
+const allTotal = computed(() => {
+  if (!props.dateKey) return 0
+  const record = state.records[props.dateKey]
+  if (!record) return 0
+  return state.habits.reduce((sum, habit) => sum + (record[habit.id] ?? 0), 0)
+})
+const filtered = computed(
+  () => activeHabits.value.length === 1 && state.habits.length > 1 && !!state.settings.activeHabitId,
+)
+// 「今天」徽标随共享日期刷新；弹窗选中的日期本身不随跨日改变
+const isToday = computed(() => !!props.dateKey && props.dateKey === todayKey.value)
 
 const popStyle = computed<Record<string, string>>(() => {
   const rect = props.rect
   const width = 288
   if (!rect) return { left: '-9999px', top: '-9999px', width: `${width}px` }
-  const height = 62 + state.habits.length * 40 + 56
+  const height = 62 + activeHabits.value.length * 40 + 56 + (filtered.value ? 18 : 0)
   const left = Math.min(Math.max(12, rect.left + rect.width / 2 - width / 2), window.innerWidth - width - 12)
   const below = rect.bottom + 10 + height < window.innerHeight - 12
   const top = below ? rect.bottom + 10 : Math.max(12, rect.top - height - 10)
@@ -39,7 +51,9 @@ function step(habitId: string, delta: number): void {
               <p>
                 <span v-if="isToday" class="today-tag">{{ t('common.today') }}</span>
                 {{ t('popover.summary', { n: formatNumber(total) }) }}
+                <span v-if="filtered" class="filter-tag">{{ t('calendar.only', { name: activeHabits[0].name }) }}</span>
               </p>
+              <p v-if="filtered" class="all-total">{{ t('popover.allSummary', { n: formatNumber(allTotal) }) }}</p>
             </div>
             <button class="ui-icon" :aria-label="t('common.close')" @click="emit('close')">
               <svg viewBox="0 0 24 24" fill="none">
@@ -48,8 +62,8 @@ function step(habitId: string, delta: number): void {
             </button>
           </header>
 
-          <ul v-if="state.habits.length" class="list">
-            <li v-for="habit in state.habits" :key="habit.id">
+          <ul v-if="activeHabits.length" class="list">
+            <li v-for="habit in activeHabits" :key="habit.id">
               <i class="dot" :style="{ background: habit.color }" />
               <span class="name">{{ habit.name }}</span>
               <button class="step" :disabled="countOf(habit.id, dateKey) === 0" @click="step(habit.id, -1)">−</button>
@@ -109,12 +123,19 @@ h3 {
   color: var(--text-dim);
 }
 
-.today-tag {
+.today-tag,
+.filter-tag {
   padding: 1px 5px;
   border-radius: 5px;
   background: var(--accent-soft);
   color: var(--accent);
   font-weight: 600;
+}
+
+.head .all-total {
+  margin-top: 3px;
+  font-size: 11px;
+  color: var(--text-dim);
 }
 
 .list {

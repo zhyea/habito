@@ -2,11 +2,19 @@
 import { t } from '../i18n'
 import { toKey } from '../lib/date'
 import { bump, countOf, state } from '../store/habito'
-
-const todayKey = toKey(new Date())
+import { refreshToday, todayKey } from '../composables/useToday'
 
 function toggle(id: string): void {
   state.settings.activeHabitId = state.settings.activeHabitId === id ? null : id
+}
+
+/**
+ * 「今日 +1」：每次点击都重新取一次本地日期，并同步共享的 todayKey。
+ * 页面过夜后定时器可能还没触发，不能信任挂载时拿到的日期。
+ */
+function addToday(id: string): void {
+  refreshToday()
+  bump(id, toKey(new Date()), 1)
 }
 </script>
 
@@ -41,8 +49,8 @@ function toggle(id: string): void {
         role="button"
         tabindex="0"
         :aria-label="t('common.quickAdd', { name: habit.name })"
-        @click.stop="bump(habit.id, todayKey, 1)"
-        @keydown.enter.stop.prevent="bump(habit.id, todayKey, 1)"
+        @click.stop="addToday(habit.id)"
+        @keydown.enter.stop.prevent="addToday(habit.id)"
         >+</span
       >
     </div>

@@ -1,7 +1,8 @@
 import { computed, reactive, ref, watch } from 'vue'
 import type { Habit, HabitoState, Records, SearchBoxSettings, Settings } from '../types'
 import { addDays, toKey } from '../lib/date'
-import { applyBumps, BUMPS_KEY, type Bumps, emptyBumps, readBumps, writeBumps } from '../lib/bumps'
+import { emptyBumps, readBumps, writeBumps } from '../lib/bumps'
+import { applyOp, diffHabitOps, diffPatch, MAX_HABITS, type SettingsPatch } from '../lib/ops'
 import { DEFAULT_REMINDER, defaultHabitReminder, normalizeTime } from '../lib/reminder'
 import {
   DEFAULT_ADDED_ENGINES,
@@ -12,9 +13,17 @@ import {
   normalizeAddedEngines,
   normalizeCustomEngines,
 } from '../lib/search'
-import { loadState, reviveArray, saveState } from '../lib/storage'
+import { loadState, normalizeStoredState, reviveArray, saveState, STORAGE_KEY, toPlain } from '../lib/storage'
+import {
+  adoptOutboxOps,
+  dispatchOp,
+  getPendingOps,
+  loadOutboxOps,
+  subscribeWriteStatus,
+  withStateLock,
+} from '../lib/writer'
 
-export const MAX_HABITS = 8
+export { MAX_HABITS }
 
 export const DEFAULT_SETTINGS: Settings = {
   background: {
@@ -72,6 +81,20 @@ export const state = reactive<HabitoState>({
 
 export const loaded = ref(false)
 
+/**
+ * 读取失败（error）或存档损坏（invalid）。
+ * 非空时页面必须停在错误态：不播种示例数据、不写回主键，只提供重试与原样导出。
+ */
+export const loadError = ref<'error' | 'invalid' | null>(null)
+
+/** 最近一次写入是否失败 / 尚未确认的 op 数量（界面可据此提示「未保存」） */
+export const saveFailed = ref(false)
+export const pendingWrites = ref(0)
+subscribeWriteStatus(value => {
+  saveFailed.value = value.failed
+  pendingWrites.value = value.pending
+})
+
 export const activeHabits = computed<Habit[]>(() => {
   const id = state.settings.activeHabitId
   if (id) {
@@ -89,12 +112,16 @@ function clampGoal(value: number): number {
   return Math.min(20, Math.max(1, n))
 }
 
-function uid(): string {
+let opSeq = 0
+
+function makeOpId(): string {
   try {
-    return crypto.randomUUID()
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID()
   } catch {
-    return `habit-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+    /* 非安全上下文没有 randomUUID，退回时间戳 + 计数 */
   }
+  opSeq++
+  return `op-${Date.now().toString(36)}-${opSeq}-${Math.random().toString(36).slice(2, 8)}`
 }
 
 function mulberry32(seed: number): () => number {
@@ -219,148 +246,250 @@ function normalizeHabit(input: Habit): Habit {
   }
 }
 
-async function runInit(): Promise<void> {
-  const saved = await loadState()
-
-  // loadState() 已经做过结构校验与数组还原，这里只判空：有存档就绝不播种（否则会覆盖用户设置）
-  if (saved) {
-    state.habits = saved.habits.map(normalizeHabit)
-    state.records = saved.records
-    applySettings({
-      ...DEFAULT_SETTINGS,
-      ...saved.settings,
-      background: { ...DEFAULT_SETTINGS.background, ...(saved.settings.background ?? {}) },
-      reminder: { ...DEFAULT_SETTINGS.reminder, ...(saved.settings.reminder ?? {}) },
-      search: { ...DEFAULT_SETTINGS.search, ...(saved.settings.search ?? {}) },
-      // 旧存档没有版本号 → 视为 0，让 applySettings 里的迁移把旧默认值一次性升级；
-      // 不能直接用 DEFAULT_SETTINGS 的值，否则旧存档永远不迁移
-      searchStyleRevision: typeof saved.settings.searchStyleRevision === 'number'
-        ? saved.settings.searchStyleRevision
-        : 0,
-    })
-    if (state.settings.activeHabitId && !state.habits.some(h => h.id === state.settings.activeHabitId)) {
-      state.settings.activeHabitId = null
-    }
-  } else {
-    const today = toKey(new Date())
-    state.habits = DEFAULT_HABIT_SEEDS.map(seed => ({
-      ...seed,
-      createdAt: today,
-      reminder: defaultHabitReminder(),
-    }))
-    state.records = seedRecords(state.habits)
-    applySettings({
-      ...DEFAULT_SETTINGS,
-      background: { ...DEFAULT_SETTINGS.background },
-      reminder: { ...DEFAULT_SETTINGS.reminder },
-      search: { ...DEFAULT_SETTINGS.search },
-      demo: true,
-    })
+/** 把一份存档合并进页面内存（缺省字段用默认值补齐） */
+function applyLoadedState(saved: HabitoState): void {
+  state.habits = saved.habits.map(normalizeHabit)
+  state.records = toPlain(saved.records)
+  applySettings({
+    ...DEFAULT_SETTINGS,
+    ...saved.settings,
+    background: { ...DEFAULT_SETTINGS.background, ...(saved.settings.background ?? {}) },
+    reminder: { ...DEFAULT_SETTINGS.reminder, ...(saved.settings.reminder ?? {}) },
+    search: { ...DEFAULT_SETTINGS.search, ...(saved.settings.search ?? {}) },
+    // 旧存档没有版本号 → 视为 0，让 applySettings 里的迁移把旧默认值一次性升级；
+    // 不能直接用 DEFAULT_SETTINGS 的值，否则旧存档永远不迁移
+    searchStyleRevision: typeof saved.settings.searchStyleRevision === 'number'
+      ? saved.settings.searchStyleRevision
+      : 0,
+  })
+  if (state.settings.activeHabitId && !state.habits.some(h => h.id === state.settings.activeHabitId)) {
+    state.settings.activeHabitId = null
   }
-
-  loaded.value = true
-  await consumeBumps()
-  scheduleSave(0)
 }
 
-let saveTimer: ReturnType<typeof setTimeout> | null = null
-
-function writeNow(): void {
-  saveTimer = null
-  void saveState({ habits: state.habits, records: state.records, settings: state.settings })
-}
-
-export function scheduleSave(delay = 350): void {
-  if (saveTimer) clearTimeout(saveTimer)
-  saveTimer = setTimeout(writeNow, delay)
-}
-
-/**
- * 关标签页 / 刷新时把还在防抖窗口里的改动立刻落盘。
- * 不补这一步的话，「改完设置马上 Ctrl+R」会丢掉最后 350ms 内的写入。
- */
-function flushSave(): void {
-  if (!saveTimer) return
-  clearTimeout(saveTimer)
-  writeNow()
-}
-
-if (typeof window !== 'undefined') {
-  window.addEventListener('pagehide', flushSave)
-  window.addEventListener('beforeunload', flushSave)
-}
-
-if (typeof document !== 'undefined') {
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') flushSave()
+function seedDemoState(): void {
+  const today = toKey(new Date())
+  state.habits = DEFAULT_HABIT_SEEDS.map(seed => ({
+    ...seed,
+    createdAt: today,
+    reminder: defaultHabitReminder(),
+  }))
+  state.records = seedRecords(state.habits)
+  applySettings({
+    ...DEFAULT_SETTINGS,
+    background: { ...DEFAULT_SETTINGS.background },
+    reminder: { ...DEFAULT_SETTINGS.reminder },
+    search: { ...DEFAULT_SETTINGS.search },
+    demo: true,
   })
 }
 
-watch(state, () => scheduleSave(), { deep: true })
-
-let consumingBumps = false
-let bumpPending = false
-
-async function consumeBumpsOnce(): Promise<number> {
-  const bumps = await readBumps()
-  if (!bumps || !Object.keys(bumps.counts).length) return 0
-
-  const applied = applyBumps(state.records, bumps)
-
-  // 只扣掉刚消费的数量，不清空整桶：期间后台又追加的 +1 必须留下，不能丢打卡
-  const latest = await readBumps()
-  const remainder: Record<string, number> = {}
-  for (const [habitId, count] of Object.entries(latest?.counts ?? {})) {
-    const consumed = bumps.counts[habitId] ?? 0
-    const left = count - consumed
-    if (left > 0) remainder[habitId] = left
-  }
-  await writeBumps(emptyBumps(bumps.date, remainder))
-  return applied
+function stateSnapshot(): string {
+  return JSON.stringify({ habits: state.habits, records: state.records, settings: state.settings })
 }
 
 /**
- * 消费后台「通知按钮 +1」的增量桶。
- * 页面开着时也会监听 storage 变化，点通知后的跳数能马上反映到界面上。
+ * 首次播种 / 旧存档迁移的一次性回写。
+ * 在锁内复查磁盘：只有磁盘仍是当初读到的快照（或仍为空）才写，
+ * 避免另一个页面已经写入新数据后被这里的旧快照覆盖。
  */
-export async function consumeBumps(): Promise<void> {
-  if (consumingBumps) {
-    bumpPending = true
-    return
-  }
-  consumingBumps = true
-  try {
-    for (;;) {
-      bumpPending = false
-      const applied = await consumeBumpsOnce()
-      if (applied) scheduleSave(0)
-      if (!bumpPending) break
+async function persistBootstrap(loadedSnapshot: string | null): Promise<void> {
+  await withStateLock(async () => {
+    const latest = await loadState()
+    if (latest.status === 'error' || latest.status === 'invalid') return
+    if (loadedSnapshot === null) {
+      if (latest.status !== 'empty') return
+    } else {
+      if (latest.status === 'empty' || !latest.state) return
+      const current = JSON.stringify({
+        habits: latest.state.habits,
+        records: latest.state.records,
+        settings: latest.state.settings,
+      })
+      if (current !== loadedSnapshot) return
     }
-  } finally {
-    consumingBumps = false
-  }
+    const saved = await saveStateWithOps(latest.appliedOps)
+    if (!saved) saveFailed.value = true
+  })
 }
 
-function watchBumps(): void {
+async function saveStateWithOps(appliedOps: string[]): Promise<boolean> {
+  const result = await saveState(
+    { habits: state.habits, records: state.records, settings: state.settings },
+    appliedOps,
+  )
+  return result.ok
+}
+
+async function runInit(): Promise<void> {
+  const result = await loadState()
+
+  // 读取失败 / 存档损坏：绝不播种，也绝不自动回写（否则会用示例数据覆盖用户历史）
+  if (result.status === 'error' || result.status === 'invalid') {
+    loadError.value = result.status
+    return
+  }
+
+  let loadedSnapshot: string | null = null
+  let needsWrite = false
+  if (result.status === 'ok' || result.status === 'partial') {
+    const saved = result.state as HabitoState
+    loadedSnapshot = JSON.stringify({
+      habits: saved.habits,
+      records: saved.records,
+      settings: saved.settings,
+    })
+    applyLoadedState(saved)
+    const after = stateSnapshot()
+    // 只有确实发生迁移（旧默认值升级 / 补齐缺失字段 / 归一化脏数据）时才回写，
+    // 避免每开一个新标签页都无条件全量写一遍
+    needsWrite = result.status === 'partial' || after !== loadedSnapshot
+  } else {
+    // empty：键确实不存在，唯一允许生成示例数据的分支
+    seedDemoState()
+    needsWrite = true
+  }
+
+  loaded.value = true
+  markSynced()
+  watchRemoteState()
+
+  // 先接续上次写失败的 op，再迁移旧版后台增量桶
+  const pending = await loadOutboxOps()
+  if (pending.length) adoptOutboxOps(pending)
+  await migrateLegacyBumps()
+
+  if (needsWrite) await persistBootstrap(loadedSnapshot)
+}
+
+/** 读取失败后重试；仅在尚未就绪时可重新跑初始化 */
+export function retryInit(): Promise<void> {
+  if (loaded.value) return Promise.resolve()
+  loadError.value = null
+  initPromise = null
+  return initHabito()
+}
+
+/* ---------------- 本地修改 → op 派发 ---------------- */
+
+/** 最近一次已同步到磁盘的 habits / settings 快照（JSON），用来算最小改动补丁 */
+let syncedHabits = '[]'
+let syncedSettings = '{}'
+let syncingRemote = false
+let editTimer: ReturnType<typeof setTimeout> | null = null
+
+function markSynced(): void {
+  syncedHabits = JSON.stringify(state.habits)
+  syncedSettings = JSON.stringify(state.settings)
+}
+
+function scheduleEditFlush(): void {
+  if (editTimer !== null) return
+  editTimer = setTimeout(() => {
+    editTimer = null
+    flushLocalEdits()
+  }, 120)
+}
+
+/**
+ * 把组件直接修改 state.habits / state.settings 产生的改动折成 op：
+ * 逐字段 diff 而不是整份覆盖，两个标签页分别改不同字段都能保留。
+ */
+function flushLocalEdits(): void {
+  if (!loaded.value || loadError.value || syncingRemote) return
+  const baseHabits = JSON.parse(syncedHabits) as Habit[]
+  const baseSettings = JSON.parse(syncedSettings) as Settings
+  const habitOps = diffHabitOps(baseHabits, toPlain(state.habits), makeOpId)
+  const settingsPatch = diffPatch(baseSettings, toPlain(state.settings)) as SettingsPatch | undefined
+  markSynced()
+  for (const op of habitOps) void dispatchOp(op)
+  if (settingsPatch) void dispatchOp({ id: makeOpId(), kind: 'settingsPatch', patch: settingsPatch })
+}
+
+watch(
+  [() => state.habits, () => state.settings],
+  () => {
+    // 初始化失败、尚未就绪或正在应用远端状态时绝不生成补丁
+    if (!loaded.value || loadError.value || syncingRemote) return
+    scheduleEditFlush()
+  },
+  { deep: true },
+)
+
+function watchRemoteState(): void {
   try {
     if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.onChanged) return
     chrome.storage.onChanged.addListener((changes, area) => {
-      if (area !== 'local' || !changes[BUMPS_KEY]) return
-      const next = changes[BUMPS_KEY].newValue as Bumps | undefined
-      if (!next || !Object.keys(next.counts ?? {}).length) return
-      void consumeBumps()
+      if (area !== 'local' || !changes[STORAGE_KEY]) return
+      applyRemoteValue(changes[STORAGE_KEY].newValue)
     })
   } catch {
     /* dev / preview 环境没有 chrome.storage.onChanged */
   }
 }
 
-watchBumps()
+/** 其他标签页 / 后台写入后同步到本地；尚未确认的本地 op 会在最新快照上重放 */
+function applyRemoteValue(value: unknown): void {
+  // 本地还有防抖中的设置/习惯修改时，先折成 op 入 outbox，避免被远端快照直接冲掉
+  if (editTimer !== null) {
+    clearTimeout(editTimer)
+    editTimer = null
+    flushLocalEdits()
+  }
+  const parsed = normalizeStoredState(value)
+  if ((parsed.status !== 'ok' && parsed.status !== 'partial') || !parsed.state) return
+  syncingRemote = true
+  try {
+    applyLoadedState(parsed.state)
+    for (const op of getPendingOps()) {
+      if (parsed.appliedOps.includes(op.id)) continue
+      applyOp(state, op)
+    }
+  } finally {
+    markSynced()
+    syncingRemote = false
+  }
+}
+
+/** 旧版后台通知增量桶（habito:bumps:v1）→ 一次性转成幂等 op，应用成功后清空桶 */
+async function migrateLegacyBumps(): Promise<void> {
+  const legacy = await readBumps()
+  if (!legacy || !Object.keys(legacy.counts).length) return
+  const results = await Promise.all(
+    Object.entries(legacy.counts).map(([habitId, count]) =>
+      dispatchOp({
+        id: `legacy-bump:${legacy.date}:${habitId}:${count}`,
+        kind: 'bump',
+        habitId,
+        dateKey: legacy.date,
+        delta: count,
+      }),
+    ),
+  )
+  if (results.every(item => item.ok)) {
+    await writeBumps(emptyBumps(legacy.date))
+  }
+}
+
+/* ---------------- 对外操作 ---------------- */
+
+/** 本地乐观写单元格（与 ops.applyOp 的语义保持一致） */
+function writeCell(habitId: string, dateKey: string, value: number): void {
+  const record = state.records[dateKey] ?? {}
+  if (value === 0) {
+    delete record[habitId]
+    if (Object.keys(record).length) state.records[dateKey] = record
+    else delete state.records[dateKey]
+    return
+  }
+  record[habitId] = value
+  state.records[dateKey] = record
+}
 
 export function addHabit(input: { name: string; color: string; goal: number }): Habit | null {
   if (state.habits.length >= MAX_HABITS) return null
   const habit: Habit = {
-    id: uid(),
+    id: makeOpId(),
     name: input.name.trim().slice(0, 12) || '新习惯',
     color: input.color,
     goal: clampGoal(input.goal),
@@ -368,6 +497,7 @@ export function addHabit(input: { name: string; color: string; goal: number }): 
     reminder: defaultHabitReminder(),
   }
   state.habits.push(habit)
+  // habits 深度监听会在下一拍把它 diff 成 habitAdd op
   return habit
 }
 
@@ -393,31 +523,46 @@ export function totalOn(dateKey: string): number {
 }
 
 export function setCount(habitId: string, dateKey: string, value: number): void {
+  if (!loaded.value || loadError.value) return
+  if (!state.habits.some(habit => habit.id === habitId)) return
   const next = Math.max(0, Math.min(99, Math.round(Number(value) || 0)))
-  const record = state.records[dateKey] ?? {}
-
-  if (next === 0) {
-    delete record[habitId]
-    if (Object.keys(record).length) state.records[dateKey] = record
-    else delete state.records[dateKey]
-    return
-  }
-
-  record[habitId] = next
-  state.records[dateKey] = record
+  writeCell(habitId, dateKey, next)
+  void dispatchOp({ id: makeOpId(), kind: 'setCount', habitId, dateKey, value: next })
 }
 
 export function bump(habitId: string, dateKey: string, delta: number): void {
-  setCount(habitId, dateKey, countOf(habitId, dateKey) + delta)
+  if (!loaded.value || loadError.value) return
+  if (!state.habits.some(habit => habit.id === habitId)) return
+  const step = Math.round(Number(delta) || 0)
+  if (!step) return
+  const next = Math.max(0, Math.min(99, countOf(habitId, dateKey) + step))
+  writeCell(habitId, dateKey, next)
+  // 必须是增量 op：两个标签页各自 +1 时，写入器在最新值上累加而不是互相覆盖
+  void dispatchOp({ id: makeOpId(), kind: 'bump', habitId, dateKey, delta: step })
 }
 
 export function clearAllRecords(): void {
   state.records = {}
   state.settings.demo = false
+  void dispatchOp({ id: makeOpId(), kind: 'recordsClear' })
+}
+
+/** 只恢复外观：背景、卡片、搜索框；搜索引擎 / 语言 / 提醒 / 习惯等保持不动 */
+export function resetAppearance(): void {
+  const next: Settings = {
+    ...toPlain(state.settings),
+    background: { ...DEFAULT_SETTINGS.background },
+    surfaceOpacity: DEFAULT_SETTINGS.surfaceOpacity,
+    surfaceBlur: DEFAULT_SETTINGS.surfaceBlur,
+    search: { ...DEFAULT_SETTINGS.search },
+  }
+  applySettings(next)
+  // settings 深度监听会把它 diff 成 settingsPatch op
 }
 
 /**
- * 恢复默认设置：背景、卡片、搜索框、提醒都回到出厂值。
+ * 重置全部设置：背景、卡片、搜索框、搜索引擎与自定义引擎、语言、
+ * 时钟 / 周起始 / 提醒开关与时段全部回到出厂值。
  * 习惯与打卡记录不在此列，避免一次误点抹掉数据；demo 是数据状态标记，也一并保留。
  */
 export function resetSettings(): void {
@@ -426,10 +571,78 @@ export function resetSettings(): void {
     background: { ...DEFAULT_SETTINGS.background },
     reminder: { ...DEFAULT_SETTINGS.reminder },
     search: { ...DEFAULT_SETTINGS.search },
+    addedEngines: [...DEFAULT_SETTINGS.addedEngines],
+    customEngines: [],
     demo: state.settings.demo,
     activeHabitId: state.settings.activeHabitId,
   })
-  scheduleSave(0)
+  // settings 深度监听会把它 diff 成 settingsPatch op
+}
+
+/** 把备份里恢复出的（可能缺字段的）设置与默认值合并成完整一份，数组做浅拷贝 */
+function buildImportedSettings(input: Settings): Settings {
+  const base = DEFAULT_SETTINGS
+  const next: Settings = {
+    ...base,
+    ...toPlain(input),
+    background: { ...base.background, ...(input.background ?? {}) },
+    reminder: { ...base.reminder, ...(input.reminder ?? {}) },
+    search: { ...base.search, ...(input.search ?? {}) },
+    addedEngines: Array.isArray(input.addedEngines) ? [...input.addedEngines] : [...base.addedEngines],
+    customEngines: Array.isArray(input.customEngines) ? toPlain(input.customEngines) : [],
+  }
+  return next
+}
+
+/**
+ * 导入备份：整体替换习惯与记录（可选同时恢复设置），走 stateImport op。
+ * 失败时回滚内存并返回失败，绝不出现「界面换新、磁盘没写」。
+ */
+export async function replaceData(
+  habits: Habit[],
+  records: Records,
+  settings?: Settings,
+): Promise<{ ok: boolean; error?: string }> {
+  const snapshot = {
+    habits: toPlain(state.habits),
+    records: toPlain(state.records),
+    settings: toPlain(state.settings),
+    activeHabitId: state.settings.activeHabitId,
+    demo: state.settings.demo,
+  }
+  const importedSettings = settings ? buildImportedSettings(settings) : null
+  state.habits = toPlain(habits)
+  state.records = toPlain(records)
+  if (importedSettings) applySettings(importedSettings)
+  state.settings.activeHabitId = null
+  state.settings.demo = false
+  // 不让 habits/settings 监听把这次替换再拆成补丁 op
+  markSynced()
+  const result = await dispatchOp(
+    {
+      id: makeOpId(),
+      kind: 'stateImport',
+      habits: toPlain(habits),
+      records: toPlain(records),
+      ...(importedSettings ? { settings: toPlain(importedSettings) } : {}),
+    },
+    { retry: false },
+  )
+  if (!result.ok) {
+    state.habits = snapshot.habits
+    state.records = snapshot.records
+    applySettings(snapshot.settings)
+    state.settings.activeHabitId = snapshot.activeHabitId
+    state.settings.demo = snapshot.demo
+    markSynced()
+    return { ok: false, error: result.error }
+  }
+  return { ok: true }
+}
+
+/** 供测试与诊断：当前尚未确认的 op 数量 */
+export function pendingOpCount(): number {
+  return getPendingOps().length
 }
 
 export function streakOf(habitId: string): number {

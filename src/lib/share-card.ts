@@ -96,6 +96,8 @@ export interface ShareCardInput {
   records: Records
   today: Date
   weekStart: 0 | 1
+  /** 统计区间起点；早于它的格子按区间外留空（与卡片数字同一口径） */
+  startKey?: string
   /** 已按当前语言格式化好的数字 */
   values: { total: string; activeDays: string; longestStreak: string }
   labels: ShareCardLabels
@@ -203,19 +205,20 @@ export function drawShareCard(ctx: CanvasRenderingContext2D, input: ShareCardInp
     const itemGap = 16
     const widths = items.map(item => dotSize + dotGap + ctx.measureText(item.name).width)
     const totalW = widths.reduce((sum, width) => sum + width, 0) + itemGap * (items.length - 1)
-    const dir = rtl ? -1 : 1
-    let cursor = rtl ? CONTENT_RIGHT : CONTENT_RIGHT - totalW
+    // 标题在 RTL 下贴右对齐：习惯列表改放左侧，避免和标题在同一行右端重叠
+    const startCursor = rtl ? CONTENT_X : CONTENT_RIGHT - totalW
+    let cursor = startCursor
 
     items.forEach((item, index) => {
-      const textX = dir > 0 ? cursor + dotSize + dotGap : cursor - dotSize - dotGap
-      ctx.textAlign = dir > 0 ? 'left' : 'right'
+      const textX = cursor + dotSize + dotGap
+      ctx.textAlign = 'left'
       ctx.fillStyle = palette.textSoft
       ctx.fillText(item.name, textX, TITLE_BASELINE)
       ctx.fillStyle = item.color
       ctx.beginPath()
-      ctx.arc(cursor + (dir > 0 ? dotSize / 2 : -dotSize / 2), TITLE_BASELINE - 4, dotSize / 2, 0, Math.PI * 2)
+      ctx.arc(cursor + dotSize / 2, TITLE_BASELINE - 4, dotSize / 2, 0, Math.PI * 2)
       ctx.fill()
-      cursor += dir * (widths[index] + itemGap)
+      cursor += widths[index] + itemGap
     })
   }
 
@@ -247,13 +250,15 @@ export function drawShareCard(ctx: CanvasRenderingContext2D, input: ShareCardInp
   }
 
   const radius = Math.max(2.5, CELL * 0.22)
+  const startKey = input.startKey ?? ''
   weeks.forEach((week, column) => {
     week.forEach((date, row) => {
       const key = toKey(date)
       const x = GRID_X + column * (CELL + CELL_GAP)
       const y = GRID_Y + row * (CELL + CELL_GAP)
 
-      if (key > todayKey) {
+      // 未来日期与统计区间之外的格子都留空：卡片上的颜色和数字必须同一口径
+      if (key > todayKey || (startKey && key < startKey)) {
         // 未来的格子留空，但压低一档存在感
         ctx.globalAlpha = 0.4
         fillRound(ctx, x, y, CELL, CELL, radius, palette.empty)

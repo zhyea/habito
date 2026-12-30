@@ -39,6 +39,19 @@ watch(
   { immediate: true },
 )
 
+/** 已明确关闭「保留搜索框内容」时清掉旧副本，避免下次重新启用时把旧词又恢复回来 */
+watch(
+  () => state.settings.search.keepQuery,
+  (keep, previous) => {
+    if (keep || previous !== true) return
+    try {
+      sessionStorage.removeItem(QUERY_KEY)
+    } catch {
+      /* 隐私模式可能禁用 sessionStorage */
+    }
+  },
+)
+
 /** 已添加的内置引擎 + 自定义，和设置抽屉用同一份列表与顺序 */
 const engines = computed(() => allEngines(state.settings.customEngines, state.settings.addedEngines))
 
@@ -104,7 +117,8 @@ defineExpose({ focus })
 </script>
 
 <template>
-  <div ref="wrap" class="search-wrap">
+  <!-- Esc 绑在整个搜索区域：引擎列表渲染在 form 外，只绑 form 时在列表上按 Esc 无效 -->
+  <div ref="wrap" class="search-wrap" @keydown.esc="onEscape">
     <form
       class="search"
       :class="{
@@ -115,7 +129,6 @@ defineExpose({ focus })
       }"
       role="search"
       @submit.prevent="submit"
-      @keydown.esc="onEscape"
     >
       <button
         v-if="!state.settings.search.hideCategories"
@@ -358,7 +371,11 @@ defineExpose({ focus })
   inset-inline: 0;
   top: calc(100% + 8px);
   display: flex;
+  /* 引擎较多或窄屏时换行，避免单行挤出容器；每项保留最小可点击宽度 */
+  flex-wrap: wrap;
   gap: 4px;
+  max-height: 232px;
+  overflow-y: auto;
   padding: 6px;
   border-radius: 14px;
   background: var(--surface-raised);
@@ -370,8 +387,8 @@ defineExpose({ focus })
 
 .engine-item {
   display: flex;
-  flex: 1;
-  min-width: 0;
+  flex: 1 1 56px;
+  min-width: 56px;
   flex-direction: column;
   align-items: center;
   gap: 6px;

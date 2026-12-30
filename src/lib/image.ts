@@ -16,18 +16,26 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   })
 }
 
+/** 原图体积上限：超过它的矢量图直接拒绝，位图统一走画布缩放后转 JPEG */
+const MAX_RAW_BYTES = 800_000
+
 /**
  * 本地图片转 dataURL：超过 maxSide 时等比缩放，并转成 JPEG 控制体积，
  * 避免把几十 MB 的原图塞进 chrome.storage.local。
+ * SVG 小图保留矢量；过大的 SVG 直接拒绝，GIF 过大时降级为静态 JPEG（首帧）。
  */
 export async function fileToDataUrl(file: File, maxSide = 2200, quality = 0.82): Promise<string> {
   const raw = await readAsDataUrl(file)
-  if (file.type === 'image/svg+xml' || file.type === 'image/gif') return raw
+  if (file.type === 'image/svg+xml') {
+    if (raw.length <= MAX_RAW_BYTES) return raw
+    throw new Error('图片文件过大')
+  }
+  if (file.type === 'image/gif' && raw.length <= MAX_RAW_BYTES) return raw
 
   const image = await loadImage(raw)
   const longest = Math.max(image.width, image.height)
   const scale = longest > maxSide ? maxSide / longest : 1
-  if (scale === 1 && raw.length < 800_000) return raw
+  if (scale === 1 && raw.length < MAX_RAW_BYTES) return raw
 
   const width = Math.max(1, Math.round(image.width * scale))
   const height = Math.max(1, Math.round(image.height * scale))

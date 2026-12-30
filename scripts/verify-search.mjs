@@ -43,8 +43,8 @@ const {
   SEARCH_STYLE_REVISION,
   allEngines,
   buildTarget,
-  faviconFor,
   hasManualIcon,
+  isBundledIcon,
   isLocalIcon,
   migrateSearchDefaults,
   normalizeAddedEngines,
@@ -89,14 +89,14 @@ check('非法项与重复项被清掉', normalizeAddedEngines(['sogou', 'nope', 
 check('显式空数组保留为空', normalizeAddedEngines([]).length === 0)
 check('非数组落回默认', normalizeAddedEngines('baidu').join(',') === 'baidu,bing')
 
-/* ---- 图标地址 ---- */
-check('Bing favicon 按域名生成', faviconFor(byId('bing')) === 'https://www.bing.com/favicon.ico', faviconFor(byId('bing')))
-check('百度 favicon 按域名生成', faviconFor(byId('baidu')) === 'https://www.baidu.com/favicon.ico', faviconFor(byId('baidu')))
-check('雅虎 favicon 按域名生成', faviconFor(byId('yahoo')) === 'https://search.yahoo.com/favicon.ico', faviconFor(byId('yahoo')))
-check('搜狗 favicon 按域名生成', faviconFor(byId('sogou')) === 'https://www.sogou.com/favicon.ico', faviconFor(byId('sogou')))
-check('自定义引擎 favicon 按搜索域名生成', faviconFor(custom) === 'https://lite.duckduckgo.com/favicon.ico', faviconFor(custom))
-check('显式 icon 优先于域名推导', faviconFor({ ...custom, icon: 'https://example.com/logo.svg' }) === 'https://example.com/logo.svg')
-check('非 http(s) 地址不给图标', faviconFor({ ...custom, url: 'javascript:alert(1)?q=%s' }) === '')
+/* ---- 图标来源：全部随包或字形兜底，不再有远程 favicon ---- */
+check('内置引擎图标只指向随包资源', SEARCH_ENGINES.every(e => !e.icon || isBundledIcon(e.icon)), SEARCH_ENGINES.map(e => e.icon).join(','))
+check('内置引擎图标不再指向外站', SEARCH_ENGINES.every(e => !e.icon || !/^(https?:)?\/\//.test(e.icon)), SEARCH_ENGINES.map(e => e.icon).join(','))
+check('必应图标指向随包资源', byId('bing').icon === 'icons/engines/bing.ico', String(byId('bing').icon))
+check('没有随包图标的引擎回退字形', !byId('yahoo').icon && !!byId('yahoo').glyph, String(byId('yahoo').glyph))
+check('本地 data URL 不算随包图标', !isBundledIcon('data:image/png;base64,AAAA'))
+check('远程地址不算随包图标', !isBundledIcon('https://example.com/logo.svg'))
+check('随包路径被识别为内置图标', isBundledIcon('icons/engines/bing.ico'))
 
 /* ---- 搜索目标 ---- */
 check('内置引擎用参数拼接', buildTarget('hello world', 'bing') === 'https://www.bing.com/search?q=hello%20world', buildTarget('hello world', 'bing'))
@@ -108,6 +108,14 @@ check('未知引擎回落到默认', buildTarget('x', 'missing', [custom]) === '
 check('完整 URL 直接跳转', buildTarget('https://example.com/a?b=1', custom.id, [custom]) === 'https://example.com/a?b=1')
 check('域名直接补全 https', buildTarget('example.com/path', custom.id, [custom]) === 'https://example.com/path')
 check('空输入不给目标', buildTarget('  ', 'bing') === '')
+check('带端口的域名直接跳转', buildTarget('example.org:8080/account', 'bing') === 'https://example.org:8080/account', buildTarget('example.org:8080/account', 'bing'))
+check('带查询参数的域名直接跳转且不泄漏给搜索', buildTarget('example.org?x=demo', 'bing') === 'https://example.org?x=demo', buildTarget('example.org?x=demo', 'bing'))
+check('带片段的域名直接跳转', buildTarget('example.org#sample', 'bing') === 'https://example.org#sample', buildTarget('example.org#sample', 'bing'))
+check('小数当关键词搜索', buildTarget('3.14', 'bing') === 'https://www.bing.com/search?q=3.14', buildTarget('3.14', 'bing'))
+check('版本号当关键词搜索', buildTarget('v1.2.3', 'bing') === 'https://www.bing.com/search?q=v1.2.3', buildTarget('v1.2.3', 'bing'))
+check('IPv4 地址直接跳转', buildTarget('192.168.1.1', 'bing') === 'https://192.168.1.1', buildTarget('192.168.1.1', 'bing'))
+check('localhost 带端口直接跳转', buildTarget('localhost:3000', 'bing') === 'https://localhost:3000', buildTarget('localhost:3000', 'bing'))
+check('含空格的地址当关键词', buildTarget('example.org foo', 'bing') === 'https://www.bing.com/search?q=example.org%20foo', buildTarget('example.org foo', 'bing'))
 
 /* ---- 自定义引擎校验 ---- */
 check('缺 %s 被拒', normalizeCustomEngine({ name: 'X', url: 'https://x.test/?q=' }) === null)
@@ -159,7 +167,7 @@ check('本地图标独占图标位', local?.iconText === undefined && local?.ico
 check('本地图标算手动图标', hasManualIcon(local))
 const badIcon = normalizeCustomEngine({ name: '坏图', url: 'https://bad.test/?q=%s', icon: 'javascript:alert(1)' })
 check('非法图标被丢弃', badIcon?.icon === undefined && badIcon?.iconColor === undefined, JSON.stringify(badIcon))
-check('faviconFor 直接返回本地图标', faviconFor(local) === PNG_ICON)
+check('isLocalIcon 接受本地 data URL', isLocalIcon(local?.icon))
 
 /* ---- 存档清洗 ---- */
 const saved = normalizeCustomEngines([

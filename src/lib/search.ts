@@ -5,13 +5,13 @@ export interface SearchEngine {
   url: string
   /** 品牌色：图标加载失败时才用，只用于引擎图标底色，不参与主题变量 */
   color: string
-  /** 图标内的单字标记，favicon 抓不到时兜底 */
+  /** 图标内的单字标记：没有随包/本地图标时兜底 */
   glyph: string
-  /** 显式图标地址：内置可填远程地址；自定义可存本地图片 data URL */
+  /** 显式图标：内置填随包资源路径（icons/engines/…），自定义存本地图片 data URL */
   icon?: string
   /** 用户自定义引擎标记 */
   custom?: boolean
-  /** 手动图标文字（1~2 字）；设置后优先于自动获取的 favicon */
+  /** 手动图标文字（1~2 字）；设置后优先于兜底字形 */
   iconText?: string
   /** 手动图标字号，编辑值 12~48，默认 30 */
   iconFontSize?: number
@@ -39,14 +39,14 @@ export const MAX_ICON_DATA_URL = 512 * 1024
  * 只有加进 settings.addedEngines 的才出现在引擎条与设置栅格里。
  */
 export const SEARCH_ENGINES: SearchEngine[] = [
-  { id: 'baidu', name: '百度', url: 'https://www.baidu.com/s?wd=', color: '#2b35dd', glyph: '百' },
-  { id: 'bing', name: '必应', url: 'https://www.bing.com/search?q=', color: '#0f7fa8', glyph: 'B' },
+  { id: 'baidu', name: '百度', url: 'https://www.baidu.com/s?wd=', color: '#2b35dd', glyph: '百', icon: 'icons/engines/baidu.ico' },
+  { id: 'bing', name: '必应', url: 'https://www.bing.com/search?q=', color: '#0f7fa8', glyph: 'B', icon: 'icons/engines/bing.ico' },
   { id: 'yahoo', name: '雅虎', url: 'https://search.yahoo.com/search?p=', color: '#5f01d1', glyph: 'Y' },
-  { id: 'yandex', name: 'Yandex', url: 'https://yandex.com/search/?text=', color: '#fc3f1d', glyph: 'Y' },
+  { id: 'yandex', name: 'Yandex', url: 'https://yandex.com/search/?text=', color: '#fc3f1d', glyph: 'Y', icon: 'icons/engines/yandex.ico' },
   { id: 'ddg', name: 'DuckDuckGo', url: 'https://duckduckgo.com/?q=', color: '#de5833', glyph: 'D' },
-  { id: 'so360', name: '360搜索', url: 'https://www.so.com/s?q=', color: '#16a34a', glyph: '3' },
-  { id: 'sogou', name: '搜狗', url: 'https://www.sogou.com/web?query=', color: '#ff6a00', glyph: '搜' },
-  { id: 'yandexru', name: 'YandexRU', url: 'https://yandex.ru/search/?text=', color: '#fc3f1d', glyph: 'Y' },
+  { id: 'so360', name: '360搜索', url: 'https://www.so.com/s?q=', color: '#16a34a', glyph: '3', icon: 'icons/engines/so360.png' },
+  { id: 'sogou', name: '搜狗', url: 'https://www.sogou.com/web?query=', color: '#ff6a00', glyph: '搜', icon: 'icons/engines/sogou.png' },
+  { id: 'yandexru', name: 'YandexRU', url: 'https://yandex.ru/search/?text=', color: '#fc3f1d', glyph: 'Y', icon: 'icons/engines/yandexru.ico' },
 ]
 
 /** 默认已添加的内置引擎：截图里只有百度、必应是已添加状态 */
@@ -76,18 +76,11 @@ export function normalizeAddedEngines(input: unknown): string[] {
 }
 
 /**
- * 自动取图标：优先显式 icon，否则取引擎域名下的 /favicon.ico。
- * 不依赖第三方图标服务；抓不到由 EngineIcon 回退到品牌色 + glyph。
+ * 随包图标路径（如 `icons/engines/bing.ico`）：既不是远程 URL 也不是本地 data URL。
+ * 图标全部随扩展打包，不再为 favicon 申请 <all_urls> 或访问未添加的站点。
  */
-export function faviconFor(engine: SearchEngine): string {
-  if (engine.icon) return engine.icon
-  try {
-    const url = new URL(engine.url)
-    if (url.protocol !== 'http:' && url.protocol !== 'https:') return ''
-    return `${url.origin}/favicon.ico`
-  } catch {
-    return ''
-  }
+export function isBundledIcon(icon: unknown): icon is string {
+  return typeof icon === 'string' && icon.length > 0 && !/^(https?:|data:|\/\/)/i.test(icon)
 }
 
 /** 本地图标 data URL 校验：只收 base64 的 image/*，并限制体积 */
@@ -220,9 +213,34 @@ export function migrateSearchDefaults(
   return SEARCH_STYLE_REVISION
 }
 
+/** 从无协议输入里取出主机部分（去掉 userinfo / 端口 / 路径 / 查询 / 片段） */
+function bareHost(text: string): string {
+  const authority = text.replace(/^\/\//, '').split(/[/?#]/)[0]
+  return authority.replace(/^.*@/, '').replace(/:\d{1,5}$/, '')
+}
+
 /**
- * 解析搜索框输入：完整 URL / 域名直接跳转，其余交给选择的搜索引擎。
- * 自定义引擎的 %s 会被关键词替换；内置引擎继续用参数拼接。
+ * 判断无协议输入的主机是否像真实站点。
+ * - localhost / 4 段 IPv4 可以；
+ * - 纯数字点分且不是 4 段（3.14、1.2.3）是小数 / 版本号，当关键词；
+ * - TLD 必须含字母且至少 2 位（排除 v1.2.3、foo.1 这类）。
+ */
+export function looksLikeHost(host: string): boolean {
+  if (!host) return false
+  if (host === 'localhost' || host.endsWith('.localhost')) return true
+  if (!host.includes('.')) return false
+  const labels = host.split('.').filter(Boolean)
+  if (!labels.length) return false
+  if (labels.every(label => /^\d+$/.test(label))) {
+    return labels.length === 4 && labels.every(label => label.length <= 3 && Number(label) <= 255)
+  }
+  const tld = labels[labels.length - 1]
+  return tld.length >= 2 && /[a-z]/i.test(tld)
+}
+
+/**
+ * 解析搜索框输入：完整 URL / 域名（可带端口、路径、查询、片段）直接跳转，其余交给搜索引擎。
+ * 原样保留查询与片段，不能把它们编码进搜索词泄漏给搜索引擎。
  */
 export function buildTarget(
   query: string,
@@ -233,7 +251,18 @@ export function buildTarget(
   const text = query.trim()
   if (!text) return ''
   if (/^(https?:|file:|chrome:|extension:|about:)/i.test(text)) return text
-  if (!/\s/.test(text) && /^[\w-]+(\.[\w-]+)+(\/[^\s]*)?$/.test(text)) return `https://${text}`
+  if (!/\s/.test(text)) {
+    const host = bareHost(text)
+    if (looksLikeHost(host)) {
+      const candidate = text.startsWith('//') ? `https:${text}` : `https://${text}`
+      try {
+        const parsed = new URL(candidate)
+        if (parsed.hostname) return candidate
+      } catch {
+        /* 解析失败按关键词处理 */
+      }
+    }
+  }
   const engine = allEngines(customEngines, addedEngines).find(item => item.id === engineId)
     ?? SEARCH_ENGINES.find(item => item.id === DEFAULT_ENGINE_ID)
     ?? SEARCH_ENGINES[0]

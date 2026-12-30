@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { recentMonths, toKey } from '../lib/date'
+import { computed } from 'vue'
+import { fromKey, recentMonths, toKey } from '../lib/date'
 import { formatDateLabel, formatMonthTitle, formatNumber, t, weekdayShort } from '../i18n'
 import { readableOn } from '../lib/color'
-import { dayColor, sumOn } from '../lib/heat'
+import { dayColor, sumBetween, sumOn } from '../lib/heat'
 import { activeHabits, state, surfaceBase } from '../store/habito'
 import { useHeatTip } from '../composables/useHeatTip'
+import { todayKey as sharedTodayKey } from '../composables/useToday'
 import HabitChips from './HabitChips.vue'
 import HeatLegend from './HeatLegend.vue'
 import HeatTip from './HeatTip.vue'
@@ -14,20 +15,9 @@ const props = defineProps<{ monthCount?: number }>()
 
 const emit = defineEmits<{ (e: 'pick', payload: { dateKey: string; rect: DOMRect }): void }>()
 
-const now = ref(new Date())
-let clockTimer = 0
-
-onMounted(() => {
-  clockTimer = window.setInterval(() => {
-    now.value = new Date()
-  }, 60_000)
-})
-
-onBeforeUnmount(() => {
-  window.clearInterval(clockTimer)
-})
-
-const todayKey = computed(() => toKey(now.value))
+/** 日期跟随共享的 todayKey（午夜 / 重新可见时刷新），不再自己起定时器 */
+const now = computed(() => fromKey(sharedTodayKey.value))
+const todayKey = computed(() => sharedTodayKey.value)
 
 const weekHead = computed(() =>
   Array.from({ length: 7 }, (_, index) => weekdayShort(index + state.settings.weekStart)),
@@ -37,25 +27,27 @@ const blocks = computed(() =>
   recentMonths(now.value, props.monthCount ?? 12, state.settings.weekStart).map(block => {
     const cells = block.days.map(date => {
       const key = toKey(date)
-      const color = dayColor(key, activeHabits.value, state.records, surfaceBase)
+      const future = key > todayKey.value
       return {
         key,
         day: date.getDate(),
-        color,
-        sum: sumOn(key, activeHabits.value, state.records),
-        future: key > todayKey.value,
+        // 未来日期不显示颜色、不参与月合计与区间合计
+        color: future ? null : dayColor(key, activeHabits.value, state.records, surfaceBase),
+        sum: future ? 0 : sumOn(key, activeHabits.value, state.records),
+        future,
         today: key === todayKey.value,
       }
     })
-    const total = block.days.reduce(
-      (sum, date) => sum + sumOn(toKey(date), activeHabits.value, state.records),
-      0,
-    )
+    const total = cells.reduce((sum, cell) => sum + cell.sum, 0)
     return { ...block, cells, total }
   }),
 )
 
-const rangeTotal = computed(() => blocks.value.reduce((sum, block) => sum + block.total, 0))
+/** 与分享图「整页日历」视图同一区间：最早月份 1 号 → 今天；未来记录不计入 */
+const rangeTotal = computed(() => {
+  const start = blocks.value[0]?.key ?? todayKey.value
+  return sumBetween(activeHabits.value, state.records, start, todayKey.value)
+})
 
 const subtitle = computed(() => {
   const count = props.monthCount ?? 12

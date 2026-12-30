@@ -30,3 +30,23 @@ export function sumOn(dateKey: string, habits: Habit[], records: Records): numbe
   if (!record) return 0
   return habits.reduce((sum, habit) => sum + (record[habit.id] ?? 0), 0)
 }
+
+/** 区间 [startKey, endKey]（含首尾）内按给定习惯集合统计的总次数；倒置或非法区间返回 0 */
+export function sumBetween(
+  habits: Habit[],
+  records: Records,
+  startKey: string,
+  endKey: string,
+): number {
+  if (!startKey || !endKey || startKey > endKey) return 0
+  let sum = 0
+  Object.keys(records).forEach(key => {
+    if (key < startKey || key > endKey) return
+    const record = records[key]
+    if (!record) return
+    habits.forEach(habit => {
+      sum += record[habit.id] ?? 0
+    })
+  })
+  return sum
+}
